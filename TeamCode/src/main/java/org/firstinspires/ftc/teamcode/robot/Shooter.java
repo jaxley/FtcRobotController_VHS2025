@@ -8,9 +8,12 @@ import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.configuration.typecontainers.MotorConfigurationType;
 import com.qualcomm.robotcore.util.ElapsedTime;
+import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.teamcode.utils.DButton;
 import org.firstinspires.ftc.teamcode.utils.TelemetryMirror;
+
+import java.util.Locale;
 
 public class Shooter {
     public static final String STOPPED = "stopped";
@@ -19,9 +22,9 @@ public class Shooter {
     public static final String FLYWHEEL = "Flywheel";
     public static final String STARTED = "started";
     public static final String INITIALIZED = "initialized";
-    private static final int SHOOTER_FLYWHEEL_DIRECTION = -1; // with unspecified motor, negative power moves the wheel clockwise
     private final DcMotorEx flywheel;
     private final Servo fireServo;
+    private final int flywheelVelocitySign;
 
     private boolean initialized = false;
 
@@ -75,8 +78,14 @@ public class Shooter {
     private final ElapsedTime faultTimer = new ElapsedTime();
 
     public Shooter(DcMotorEx flywheel, Servo fireServo) {
+        this(flywheel, fireServo, RobotBase.RobotId.UNKNOWN);
+    }
+
+    Shooter(DcMotorEx flywheel, Servo fireServo, RobotBase.RobotId robotId) {
         this.flywheel = flywheel;
         this.fireServo = fireServo;
+        // BetaBot's corrected encoder harness reports positive counts in its firing direction.
+        flywheelVelocitySign = robotId == RobotBase.RobotId.BETABOT ? 1 : -1;
         // Keep the config-default direction (FORWARD): verified on the robot
         // 2026-11-14 via the servo-bench test — 0.15 = open/fire, 0.45 = closed/rest.
         // A REVERSE override here mirrors both ends and the servo will not hold fire.
@@ -128,6 +137,10 @@ public class Shooter {
         static double I = 3;
         static double D = 0;
         static double F = 0;
+
+        public static void applyVelocityCoefficients(DcMotorEx motor) {
+            motor.setVelocityPIDFCoefficients(P, I, D, F);
+        }
     }
 
     private void logMotorAttributes(DcMotorEx flywheel, TelemetryMirror telemetryMirror)
@@ -222,6 +235,37 @@ public class Shooter {
         stopFlywheel(telemetry);
     }
 
+    /** Short command text for the BetaBot Cmd row: off, a target RPM, or a power percent. */
+    public String flywheelCommandText() {
+        if (!flywheelRunning) {
+            return "off";
+        }
+        if (flywheel.getMode() == DcMotor.RunMode.RUN_USING_ENCODER) {
+            return String.format(Locale.ROOT, "%+.0frpm", targetVelocity / FLYWHEEL_RPM_2_CLICKS_PER_SECOND_CONVERSION);
+        }
+        return BetaBotMotorPortTelemetry.percentText(flywheel.getPower()).trim();
+    }
+
+    public String flywheelReadout() {
+        String command = "Off";
+        if (flywheelRunning) {
+            if (flywheel.getMode() == DcMotor.RunMode.RUN_USING_ENCODER) {
+                command = String.format(Locale.ROOT, "Cmd %+.0f RPM",
+                        targetVelocity / FLYWHEEL_RPM_2_CLICKS_PER_SECOND_CONVERSION);
+            } else {
+                command = String.format(Locale.ROOT, "Cmd %+.0f%% power", flywheel.getPower() * 100);
+            }
+        }
+        double ticksPerSecond = flywheel.getVelocity();
+        if (flywheelRunning) {
+            RobotLog.ii("BetaBotMechanisms", "flywheel command=%s encoder=%+.1f ticks/s position=%+d ticks",
+                    command, ticksPerSecond, flywheel.getCurrentPosition());
+        }
+        double measuredRpm = ticksPerSecond / FLYWHEEL_RPM_2_CLICKS_PER_SECOND_CONVERSION;
+        String speed = Double.isFinite(measuredRpm) ? String.format(Locale.ROOT, "%+.0f RPM", measuredRpm) : "RPM n/a";
+        return command + " | Enc " + speed;
+    }
+
     public boolean readyToFire(TelemetryMirror telemetryMirror) {
         // Compare targetVelocity to current velocity - when within tolerance, it's up to expected speed
         double error = Math.abs((targetVelocity - flywheel.getVelocity())/ targetVelocity);
@@ -256,7 +300,7 @@ public class Shooter {
     public void startFlywheel(TelemetryMirror telemetryMirror, double power) {
         power = Range.clip(power, minFlywheelPower, maxFlywheelPower);  // com.qualcomm.robotcore.util.Range
         telemetryMirror.addData(FLYWHEEL, power);
-        this.targetVelocity = power * flywheelSpeedRpm * FLYWHEEL_RPM_2_CLICKS_PER_SECOND_CONVERSION * SHOOTER_FLYWHEEL_DIRECTION;
+        this.targetVelocity = power * flywheelSpeedRpm * FLYWHEEL_RPM_2_CLICKS_PER_SECOND_CONVERSION * flywheelVelocitySign;
         telemetryMirror.addData("use_encoder",use_encoder);
         if (use_encoder) {
             telemetryMirror.addData("Target Velocity: ", targetVelocity);

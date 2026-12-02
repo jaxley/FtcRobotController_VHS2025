@@ -7,7 +7,7 @@ import org.firstinspires.ftc.teamcode.utils.DButton;
 import org.firstinspires.ftc.teamcode.utils.TelemetryMirror;
 public class FlowerCollection {
     private final Servo collectServo;
-    private final Servo collectServo2;
+    private final Servo collectServo2; // optional: null when the config has no "collect servo 2" (BetaBot)
 
     double collectUpPos = 0.8;
     double collectDownPos = 0.425;
@@ -33,7 +33,7 @@ public class FlowerCollection {
 
     private void init(TelemetryMirror telemetryMirror) {
         collectServo.setPosition(collectUpPos);
-        collectServo2.setPosition(collectDownPos);
+        if (collectServo2 != null) collectServo2.setPosition(collectDownPos);
         initialized = true;
     }
 
@@ -46,12 +46,12 @@ public class FlowerCollection {
         telemetryMirror.addData("servoReady", "ready");
         if (collectButton.pressed() && !servoDown) {
             collectServo.setPosition(collectDownPos);
-            collectServo2.setPosition(collectUpPos);
+            if (collectServo2 != null) collectServo2.setPosition(collectUpPos);
             servoDown = true;
             telemetryMirror.addData("servoDown", "true");
         } else if (collectButton.pressed() && servoDown){
             collectServo.setPosition(collectUpPos);
-            collectServo2.setPosition(collectDownPos);
+            if (collectServo2 != null) collectServo2.setPosition(collectDownPos);
             servoDown = false;
             telemetryMirror.addData("servoDown", "false");
         }
