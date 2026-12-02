@@ -55,21 +55,21 @@ public class Constants {
         c.forwardTicksToInches.set(0.0021440409972891573);
         c.strafeTicksToInches.set(0.00198); // 12 from tuning.... sign via strafeEncoderDirection; positive so left-strafe reads +y
         c.turnTicksToRadians.set(0.002200094356695412);
-        c.leftEncoderDirection.set(Encoder.FORWARD);
-        c.rightEncoderDirection.set(Encoder.FORWARD);
-        c.strafeEncoderDirection.set(Encoder.REVERSE);
+        c.leftEncoderDirection.set(Encoder.REVERSE);
+        c.rightEncoderDirection.set(Encoder.REVERSE);
+        c.strafeEncoderDirection.set(Encoder.FORWARD);
     });
 
     public static ThreeWheelConfig LOCALIZER_CONFIG_BETA = new ThreeWheelConfig(c -> {
         c.leftEncoderName.set("frontLeft");
         c.rightEncoderName.set("frontRight");
         c.strafeEncoderName.set("backLeft");
-        c.leftPodY.set(2.625);
-        c.rightPodY.set(-3.0);
-        c.strafePodX.set(7.25);
-        c.forwardTicksToInches.set(0.0019179912279850189);
-        c.strafeTicksToInches.set(0.00198);
-        c.turnTicksToRadians.set(0.0023111587484619923);
+        c.forwardTicksToInches.set(0.0019739818229173806);
+        c.strafeTicksToInches.set(0.001962026609985898);
+        c.turnTicksToRadians.set(0.002058024224476172);
+        c.leftPodY.set(2.7244);
+        c.rightPodY.set(-2.9882);
+        c.strafePodX.set(-7.1850);
         c.leftEncoderDirection.set(Encoder.REVERSE);
         c.rightEncoderDirection.set(Encoder.REVERSE);
         c.strafeEncoderDirection.set(Encoder.FORWARD);

@@ -13,8 +13,11 @@ import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.util.RobotLog;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class ThreeWheelTuner extends Procedure {
 
@@ -33,6 +36,7 @@ public class ThreeWheelTuner extends Procedure {
 
     @Override
     public void run() throws InterruptedException {
+        finishRequested = false;
         Inputs setup = inputs("Encoder Setup",
                 "Set the motor ports that the three odometry encoders are plugged into.");
         Inputs.Field<String> leftEncoder = setup.s("Left Encoder Motor Name").withDefault(RobotConstants.EncoderWheel.LEFT);
@@ -66,32 +70,72 @@ public class ThreeWheelTuner extends Procedure {
         Inputs.Field<Double> strafePodDistance = reference.d("Strafe pod distance from robot center (inches)").withDefault(0.0);
         awaitInputs(reference);
 
-        ResolutionMeasurement left = measure("Left", distance.get());
-        if (left == null) {
-            return;
-        }
-        ResolutionMeasurement right = measure("Right", distance.get());
-        if (right == null) {
-            return;
-        }
-        ResolutionMeasurement strafe = measure("Strafe", distance.get());
-        if (strafe == null) {
-            return;
-        }
+        ResolutionMeasurement left = null;
+        ResolutionMeasurement right = null;
+        ResolutionMeasurement strafe = null;
+        while (true) {
+            if (left == null) {
+                left = measure("Left", leftEncoderName, distance.get());
+                if (left == null && finishRequested) {
+                    return;
+                }
+                if (left != null) {
+                    partial("leftEncoderName", leftEncoderName);
+                    partial("leftTicksPerInch", left.ticksPerInch);
+                    partial("leftEncoderDirection", direction(left.direction));
+                }
+            }
+            if (right == null) {
+                right = measure("Right", rightEncoderName, distance.get());
+                if (right == null && finishRequested) {
+                    return;
+                }
+                if (right != null) {
+                    partial("rightEncoderName", rightEncoderName);
+                    partial("rightTicksPerInch", right.ticksPerInch);
+                    partial("rightEncoderDirection", direction(right.direction));
+                }
+            }
+            if (strafe == null) {
+                strafe = measure("Strafe", strafeEncoderName, distance.get());
+                if (strafe == null && finishRequested) {
+                    return;
+                }
+                if (strafe != null) {
+                    partial("strafeEncoderName", strafeEncoderName);
+                    partial("strafeTicksPerInch", strafe.ticksPerInch);
+                    partial("strafeEncoderDirection", direction(strafe.direction));
+                }
+            }
+            if (left == null || right == null || strafe == null) {
+                stopEarly("A pod resolution measurement was skipped. All three pods' ticks per inch are needed for "
+                        + "the remaining stages.");
+                return;
+            }
 
-        String resolutionProblem = ThreeWheelChecks.resolutionFlaw("Left", leftEncoderName, left, distance.get());
-        if (resolutionProblem == null) {
-            resolutionProblem = ThreeWheelChecks.resolutionFlaw("Right", rightEncoderName, right, distance.get());
-        }
-        if (resolutionProblem == null) {
-            resolutionProblem = ThreeWheelChecks.resolutionFlaw("Strafe", strafeEncoderName, strafe, distance.get());
-        }
-        if (resolutionProblem == null) {
-            resolutionProblem = ThreeWheelChecks.tpiFlaw(leftEncoderName, rightEncoderName, strafeEncoderName, left, right, strafe);
-        }
-        if (resolutionProblem != null) {
-            abort(resolutionProblem);
-            return;
+            String resolutionProblem = ThreeWheelChecks.resolutionFlaw("Left", leftEncoderName, left, distance.get());
+            if (resolutionProblem == null) {
+                resolutionProblem = ThreeWheelChecks.resolutionFlaw("Right", rightEncoderName, right, distance.get());
+            }
+            if (resolutionProblem == null) {
+                resolutionProblem = ThreeWheelChecks.resolutionFlaw("Strafe", strafeEncoderName, strafe, distance.get());
+            }
+            if (resolutionProblem == null) {
+                resolutionProblem = ThreeWheelChecks.tpiFlaw(leftEncoderName, rightEncoderName, strafeEncoderName, left, right, strafe);
+            }
+            if (resolutionProblem == null) {
+                break;
+            }
+            StageAction recovery = askRecovery("Resolution", resolutionProblem);
+            if (recovery == StageAction.FINISH) {
+                return;
+            }
+            if (recovery == StageAction.SKIP) {
+                break;
+            }
+            left = null;
+            right = null;
+            strafe = null;
         }
 
         double leftTicksPerInch = left.ticksPerInch;
@@ -101,25 +145,54 @@ public class ThreeWheelTuner extends Procedure {
 
         double forward = 1.0 / forwardTicksPerInch;
         double lateral = 1.0 / strafeTicksPerInch;
+        partial("forwardTicksPerInch", forwardTicksPerInch);
+        partial("strafeTicksPerInch", strafeTicksPerInch);
+        partial("forwardTicksToInches", forward);
+        partial("strafeTicksToInches", lateral);
 
-        List<Double> leftOffsets = runOpMode(new ThreeWheelOffsets(
-                true, forward, lateral, left.direction, right.direction, strafe.direction));
-        if (leftOffsets == null) {
-            abort("Left stage ended without parallel pod travel. Rotate 180 degrees CCW, then press Stop.");
-            return;
-        }
-        List<Double> rightOffsets = runOpMode(new ThreeWheelOffsets(
-                false, forward, lateral, left.direction, right.direction, strafe.direction));
+        List<Double> leftOffsets = null;
+        List<Double> rightOffsets = null;
+        while (true) {
+            if (leftOffsets == null) {
+                leftOffsets = offsetStage(true, forward, lateral,
+                        left.direction, right.direction, strafe.direction);
+                if (leftOffsets == null && finishRequested) {
+                    return;
+                }
+                if (leftOffsets != null) {
+                    partial("leftPodY", leftOffsets.get(0));
+                    partial("offsetStageStrafeTravel", leftOffsets.get(1));
+                }
+            }
+            if (rightOffsets == null) {
+                rightOffsets = offsetStage(false, forward, lateral,
+                        left.direction, right.direction, strafe.direction);
+                if (rightOffsets == null && finishRequested) {
+                    return;
+                }
+                if (rightOffsets != null) {
+                    partial("rightPodY", rightOffsets.get(0));
+                }
+            }
+            if (leftOffsets == null || rightOffsets == null) {
+                stopEarly("A pod offset stage was skipped. Both 180 degree rotations are needed for the remaining "
+                        + "stages.");
+                return;
+            }
 
-        if (rightOffsets == null) {
-            abort("Right stage ended without parallel pod travel. Rotate 180 degrees CCW, then press Stop.");
-            return;
-        }
-
-        String offsetProblem = ThreeWheelChecks.offsetStageFlaw(leftOffsets, rightOffsets);
-        if (offsetProblem != null) {
-            abort(offsetProblem);
-            return;
+            String offsetProblem = ThreeWheelChecks.offsetStageFlaw(leftOffsets, rightOffsets);
+            if (offsetProblem == null) {
+                break;
+            }
+            StageAction recovery = askRecovery("Offsets", offsetProblem);
+            if (recovery == StageAction.FINISH) {
+                return;
+            }
+            if (recovery == StageAction.SKIP) {
+                break;
+            }
+            leftOffsets = null;
+            rightOffsets = null;
         }
 
         ThreeWheelConfig config = config(true, forward, lateral,
@@ -128,25 +201,46 @@ public class ThreeWheelTuner extends Procedure {
         config.rightPodY.set(rightOffsets.get(0));
         config.turnTicksToRadians.set(forward);
 
-        Double turn = runOpMode(new ThreeWheelTurn(config));
-        if (turn == null) {
-            abort("Turn stage ended without positive rotation. Rotate 360 degrees CCW, then press Stop.");
-            return;
-        }
+        Double turn = null;
+        while (true) {
+            if (turn == null) {
+                turn = turnStage(config);
+                if (turn == null && finishRequested) {
+                    return;
+                }
+            }
+            if (turn == null) {
+                stopEarly("The turn stage was skipped. turnTicksToRadians and the strafe pod offset need the 360 "
+                        + "degree rotation.");
+                return;
+            }
+            partial("turnTicksToRadians", turn);
+            partial("turnToForwardRatio", turn / forward);
 
-        String turnProblem = ThreeWheelChecks.turnFlaw(turn, forward);
-        if (turnProblem != null) {
-            abort(turnProblem);
-            return;
+            String turnProblem = ThreeWheelChecks.turnFlaw(turn, forward);
+            if (turnProblem == null) {
+                break;
+            }
+            StageAction recovery = askRecovery("Turn", turnProblem);
+            if (recovery == StageAction.FINISH) {
+                return;
+            }
+            if (recovery == StageAction.SKIP) {
+                break;
+            }
+            turn = null;
         }
 
         double strafeX = (leftOffsets.get(1) + rightOffsets.get(1)) / 2.0 * turn / lateral;
+        partial("strafePodX", strafeX);
+        partial("podSeparation", Math.abs(leftOffsets.get(0) - rightOffsets.get(0)));
 
         String geometryProblem = ThreeWheelChecks.geometryFlaw(strafeX, leftOffsets.get(0), rightOffsets.get(0),
                 podSeparation.get(), strafePodDistance.get());
         if (geometryProblem != null) {
-            abort(geometryProblem);
-            return;
+            if (askRecovery("Geometry", geometryProblem) != StageAction.SKIP) {
+                return;
+            }
         }
 
         result("leftEncoderName", leftEncoderName);
@@ -186,13 +280,131 @@ public class ThreeWheelTuner extends Procedure {
                         "});");
     }
 
-    private ResolutionMeasurement measure(String pod, double distance) throws InterruptedException {
-        ResolutionMeasurement measured = runOpMode(new ThreeWheelResolution(pod, distance));
-        if (measured == null) {
-            abort(pod + " stage ended without a nonzero measurement. Check the displayed ticks, complete the push, then press Stop.");
+    private boolean finishRequested;
+
+    /** Values confirmed so far, surfaced via result() as each stage completes and dumped when finishing early. */
+    private final Map<String, String> partialResults = new LinkedHashMap<>();
+
+    private void partial(String name, Object value) {
+        String text = value.toString();
+        partialResults.put(name, text);
+        result(name, text);
+    }
+
+    private String partialDump() {
+        if (partialResults.isEmpty()) {
+            return "\n(none recovered yet)";
+        }
+        StringBuilder dump = new StringBuilder();
+        for (Map.Entry<String, String> entry : partialResults.entrySet()) {
+            dump.append("\n").append(entry.getKey()).append(" = ").append(entry.getValue());
+        }
+        return dump.toString();
+    }
+
+    private void stopEarly(String message) throws InterruptedException {
+        RobotLog.aa("ThreeWheelTuner", message + partialDump());
+        confirmation("Tuning stopped early",
+                message + "\n\nValues recovered so far:" + partialDump()
+                        + "\n\nThese values are shown in the results. Press OK to finish.");
+    }
+
+    private PreStageAction askPreStage(String stage, String runDescription) throws InterruptedException {
+        Inputs choice = inputs(stage + " Stage",
+                runDescription + "\n\nRun starts this stage. Skip moves past it without running; the tuner "
+                        + "continues with the remaining stages as far as the recovered values allow. Finish ends "
+                        + "the tuner now with the values recovered so far.\n\nValues recovered so far:" + partialDump());
+        Inputs.Field<PreStageAction> action = choice.e("Action", PreStageAction.class).withDefault(PreStageAction.RUN);
+        awaitInputs(choice);
+        if (action.get() == PreStageAction.FINISH) {
+            finishRequested = true;
+        }
+        return action.get();
+    }
+
+    private StageAction askRecovery(String stage, String problem) throws InterruptedException {
+        RobotLog.aa("ThreeWheelTuner", stage + " stage failed: " + problem + partialDump());
+        Inputs choice = inputs(stage + " Stage Failed",
+                problem + "\n\nRetry re-runs the failed stage. Skip moves past it; the tuner continues with the "
+                        + "remaining stages as far as the recovered values allow. Finish ends the tuner now with the "
+                        + "values recovered so far.\n\nValues recovered so far:" + partialDump());
+        Inputs.Field<StageAction> action = choice.e("Action", StageAction.class).withDefault(StageAction.RETRY);
+        awaitInputs(choice);
+        if (action.get() == StageAction.FINISH) {
+            finishRequested = true;
+        }
+        return action.get();
+    }
+
+    private ResolutionMeasurement measure(String pod, String encoderName, double distance) throws InterruptedException {
+        PreStageAction pre = askPreStage(pod + " Resolution",
+                "Run: after Start, push the robot " + (pod.equals("Strafe") ? "left " : "forward ") + distance
+                        + " inches exactly without turning. Stop moving, then press Stop to save the measurement.");
+        if (pre != PreStageAction.RUN) {
             return null;
         }
-        return measured;
+        String note = null;
+        while (true) {
+            ResolutionMeasurement measured = runOpMode(new ThreeWheelResolution(pod, distance, note));
+            if (measured != null && Math.abs(measured.primaryTicks) >= ThreeWheelChecks.MIN_ENCODER_TICKS) {
+                return measured;
+            }
+            String detail = measured == null
+                    ? "the stage was stopped before any reading was taken"
+                    : "the '" + encoderName + "' encoder read " + ThreeWheelChecks.fmt(measured.primaryTicks)
+                            + " primary ticks and " + ThreeWheelChecks.fmt(measured.crossTicks) + " cross-axis ticks";
+            RobotLog.aa("ThreeWheelTuner", pod + " stage attempt failed: " + detail);
+            if (askRecovery(pod + " Resolution", detail + " over a " + distance
+                    + " inch push. The encoder may be dead: check that the name matches the port the pod "
+                    + "is plugged into, that the cable is fully seated, and that the pod wheel touches the ground.")
+                    != StageAction.RETRY) {
+                return null;
+            }
+            note = "Previous attempt: " + detail + ".";
+        }
+    }
+
+    private List<Double> offsetStage(boolean left, double forward, double lateral,
+                                     double leftDirection, double rightDirection, double strafeDirection)
+            throws InterruptedException {
+        PreStageAction pre = askPreStage((left ? "Left" : "Right") + " Pod Offset",
+                "Run: after Start, rotate exactly 180 degrees counterclockwise about the robot center. Keep that "
+                        + "center fixed. Stop moving, then press Stop to save the measurement.");
+        if (pre != PreStageAction.RUN) {
+            return null;
+        }
+        while (true) {
+            List<Double> offsets = runOpMode(new ThreeWheelOffsets(left, forward, lateral,
+                    leftDirection, rightDirection, strafeDirection));
+            if (offsets != null) {
+                return offsets;
+            }
+            if (askRecovery((left ? "Left" : "Right") + " Offset",
+                    (left ? "Left" : "Right") + " stage ended without parallel pod travel. Rotate 180 degrees CCW, "
+                            + "then press Stop.") != StageAction.RETRY) {
+                return null;
+            }
+        }
+    }
+
+    private Double turnStage(ThreeWheelConfig config) throws InterruptedException {
+        PreStageAction pre = askPreStage("Turn Multiplier",
+                "Run: after Start, rotate exactly 360 degrees counterclockwise. Stop moving, then press Stop to "
+                        + "save the measurement.");
+        if (pre != PreStageAction.RUN) {
+            return null;
+        }
+        while (true) {
+            Double turn = runOpMode(new ThreeWheelTurn(config));
+            if (turn != null) {
+                return turn;
+            }
+            if (askRecovery("Turn",
+                    "Turn stage ended without positive rotation. Rotate 360 degrees CCW, then press Stop.")
+                    != StageAction.RETRY) {
+                return null;
+            }
+        }
     }
 
     static String direction(double direction) {
@@ -236,14 +448,17 @@ public class ThreeWheelTuner extends Procedure {
 class ThreeWheelResolution extends TuningOpMode<ResolutionMeasurement> {
 
     String pod;
+    String note;
     double distance;
 
-    ThreeWheelResolution(String pod, double distance) {
+    ThreeWheelResolution(String pod, double distance, String note) {
         super(pod + " Encoder Resolution and Direction",
                 "After Start, push the robot " + (pod.equals("Strafe") ? "left " : "forward ") +
-                        distance + " inches exactly without turning. Stop moving, press Stop to save this measurement.", true);
+                        distance + " inches exactly without turning. Stop moving, press Stop to save this measurement."
+                        + (note == null ? "" : "\n\n" + note), true);
         this.pod = pod;
         this.distance = distance;
+        this.note = note;
     }
 
     @Override
@@ -258,6 +473,12 @@ class ThreeWheelResolution extends TuningOpMode<ResolutionMeasurement> {
         while (!isStopRequested()) {
             localizer.update();
             position = localizer.pose();
+            if (position != null) {
+                telemetry.addData("pod", pod);
+                telemetry.addData("x ticks (in)", ThreeWheelChecks.fmt(position.x()));
+                telemetry.addData("y ticks (in)", ThreeWheelChecks.fmt(position.y()));
+                telemetry.update();
+            }
         }
 
         if (position == null) {
@@ -265,9 +486,8 @@ class ThreeWheelResolution extends TuningOpMode<ResolutionMeasurement> {
         }
         double primary = pod.equals("Strafe") ? position.y() : position.x();
         double cross = pod.equals("Strafe") ? position.x() : position.y();
-        if (primary == 0.0) {
-            return null;
-        }
+        RobotLog.aa("ThreeWheelTuner", pod + " stage: primary=" + ThreeWheelChecks.fmt(primary)
+                + " cross=" + ThreeWheelChecks.fmt(cross) + " ticks over " + distance + " inches");
         return new ResolutionMeasurement(Math.abs(primary / distance),
                 primary < 0 ? Encoder.REVERSE : Encoder.FORWARD, primary, cross);
     }
@@ -308,11 +528,19 @@ class ThreeWheelOffsets extends TuningOpMode<List<Double>> {
         while (!isStopRequested()) {
             localizer.update();
             position = localizer.pose();
+            if (position != null) {
+                telemetry.addData("stage", left ? "Left" : "Right");
+                telemetry.addData("x (in)", ThreeWheelChecks.fmt(position.x()));
+                telemetry.addData("y (in)", ThreeWheelChecks.fmt(position.y()));
+                telemetry.update();
+            }
         }
 
         if (position == null) {
             return null;
         }
+        RobotLog.aa("ThreeWheelTuner", (left ? "Left" : "Right") + " offset stage: x="
+                + ThreeWheelChecks.fmt(position.x()) + " y=" + ThreeWheelChecks.fmt(position.y()) + " inches");
         return List.of(-position.x() / Math.PI, position.y() / Math.PI);
     }
 }
@@ -340,11 +568,18 @@ class ThreeWheelTurn extends TuningOpMode<Double> {
         while (!isStopRequested()) {
             localizer.update();
             heading = localizer.getTotalHeading();
+            telemetry.addData("stage", "Turn");
+            telemetry.addData("total heading (rad)", ThreeWheelChecks.fmt(heading));
+            telemetry.update();
         }
 
         if (heading == null || heading <= startHeading) {
+            RobotLog.aa("ThreeWheelTuner", "turn stage: no positive rotation (start heading "
+                    + ThreeWheelChecks.fmt(startHeading) + " radians, final " + heading + ")");
             return null;
         }
+        RobotLog.aa("ThreeWheelTuner", "turn stage: total heading=" + ThreeWheelChecks.fmt(heading)
+                + " radians, start=" + ThreeWheelChecks.fmt(startHeading));
         return config.turnTicksToRadians.get() * (2.0 * Math.PI) / (heading - startHeading);
     }
 }
