@@ -23,7 +23,7 @@ public class ShootParkAuto extends PanelsOpMode {
     private Path pathToShoot;
     private Path pathToPark;
 
-    private static final double FLYWHEEL_TARGET_RPM = 3355; // 0.76 x 4414, last season tuned power
+    private static final double FLYWHEEL_TARGET_RPM = 3355; // last season's tuned setpoint
     private static final double INTAKE_RUN_SECONDS = 6.0;
 
     private enum State { START, SHOOTING, PARKING, FINISHED }

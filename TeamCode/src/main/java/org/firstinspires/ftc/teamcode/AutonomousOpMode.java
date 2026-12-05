@@ -15,7 +15,7 @@ public abstract class AutonomousOpMode extends PanelsOpMode {
 
     public static final String AUTONOMOUS_OP_MODE = "AutonomousOpMode";
     public static final String ALLIANCE = "Alliance";
-    public static final double FLYWHEEL_TARGET_RPM = 3355; // 0.76 x 4414, last season's tuned power
+    public static final double FLYWHEEL_TARGET_RPM = 3355; // last season's tuned setpoint
     private boolean reset = true;
 
     protected AutonomousOpMode() {

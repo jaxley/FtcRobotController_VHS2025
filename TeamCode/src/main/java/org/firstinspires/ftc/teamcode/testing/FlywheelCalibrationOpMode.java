@@ -21,32 +21,27 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Calibrates and validates the flywheel's full-power speed for the CURRENT flywheel and
- * gearing, for updating {@code Shooter.flywheelSpeedRpm}.
+ * Measures flywheel health and validates the closed loop, for the CURRENT flywheel and
+ * gearing.
  *
  * <p>Two runs:
  * <ol>
- *   <li><b>A - open-loop calibration</b> (clear the wheel first!): full power via
- *       {@code RUN_WITHOUT_ENCODER} + {@code setPower(+-1.0)}. Deliberately open loop: in
- *       Shooter's closed-loop mode the target can never exceed
- *       {@code flywheelSpeedRpm * 28 / 60}, so the PID caps at the very constant being
- *       calibrated - the true maximum is only measurable open loop. Reports the plateau in
- *       ticks/s, motor and flywheel RPM, drag as % of motor free speed (the wheel tuned
- *       with last year read 4414 RPM = 73.6% of 6000), the suggested constant, and
+ *   <li><b>A - open-loop measurement</b> (clear the wheel first!): full power via
+ *       {@code RUN_WITHOUT_ENCODER} + {@code setPower(+-1.0)}. Deliberately open loop: a clean
+ *       plateau measurement without the velocity loop hunting around it. Reports the plateau
+ *       in ticks/s, motor and flywheel RPM, drag as % of motor free speed, and
  *       spool-up t63/t90/t95 from standstill.</li>
- *   <li><b>Y - closed-loop validation</b> (after a completed A run): drives the real
- *       Shooter at power 1.0 through the same code path as a held teleop trigger (same
- *       PIDF, conversion, and failsafe), then reports whether
- *       {@code Shooter.flywheelSpeedRpm} artificially caps the speed below what the
- *       hardware reached open loop.</li>
+ *   <li><b>Y - closed-loop validation</b>: drives the real Shooter at the team setpoint
+ *       through the same code path as a held teleop trigger (same PIDF, conversion, and
+ *       failsafe), then reports whether the closed loop actually reaches the setpoint.</li>
  * </ol>
  *
  * <p>B aborts a run. Dpad up/down adjusts the gear ratio (motor revs per flywheel rev),
  * which only converts the REPORTED flywheel RPM: the encoder counts motor-shaft revs, so
- * the velocity loop and {@code Shooter.flywheelSpeedRpm} are motor-side either way.
+ * the velocity loop is motor-side either way.
  *
- * <p>Battery state matters - run on a fresh battery, the condition the 4414 measurement
- * was taken under; each run's results include the battery voltage at its start.
+ * <p>Battery state matters - run on a fresh battery; each run's results include the
+ * battery voltage at its start.
  *
  * <p>If the flywheel motor model ever changes, update {@link #TICKS_PER_REV} here AND
  * {@code Shooter.FLYWHEEL_RPM_2_CLICKS_PER_SECOND_CONVERSION} (28/60) to match.
@@ -61,9 +56,9 @@ public class FlywheelCalibrationOpMode extends LinearOpMode {
     private static final int DIRECTION = -1;
     private static final double MOTOR_FREE_SPEED_RPM = 6000;
     private static final double FULL_POWER = 1.0;
-    // Mirrors Shooter.flywheelSpeedRpm (the setpoint ceiling): the validation drives the
-    // closed loop at the measured max so the capped/not-capped verdict stays meaningful.
-    private static final double FULL_FLYWHEEL_RPM = 4414;
+    // The team's flywheel setpoint: validation Y drives Shooter's real teleop path at this
+    // target and checks the closed loop reaches it.
+    private static final double VALIDATION_SETPOINT_RPM = 3400;
 
     // Gearing (motor revs per flywheel rev): reporting only, adjustable with dpad up/down.
     private static final double GEAR_RATIO_STEP = 0.1;
@@ -83,10 +78,9 @@ public class FlywheelCalibrationOpMode extends LinearOpMode {
     private static final double STALL_CHECK_SECONDS = 2.0;
     private static final double STALL_TICKS_PER_SEC = 100;
 
-    // The constant "artificially caps" when the ticks/sec it commands at full power sit
-    // more than CAP_TOLERANCE below the open-loop max (the tolerance absorbs plateau
-    // measurement noise and battery sag between the two runs).
-    private static final double CAP_TOLERANCE = 0.05;
+    // The validation calls the setpoint "reached" when the plateau sits within
+    // SETPOINT_TOLERANCE of it (absorbs plateau measurement noise and battery sag).
+    private static final double SETPOINT_TOLERANCE = 0.05;
 
     private enum State { IDLE, OPEN_RUNNING, VALIDATE_RUNNING }
 
@@ -122,7 +116,7 @@ public class FlywheelCalibrationOpMode extends LinearOpMode {
         telemetry.addData("Flywheel motor", RobotConstants.Motor.FLYWHEEL);
         telemetry.addData("Battery", batteryText(batteryVoltage()));
         telemetry.addData("Status", "READY - clear the wheel, then press A to spool");
-        telemetry.addLine("A calibrates open loop; Y validates closed loop; B aborts");
+        telemetry.addLine("A measures open loop; Y validates closed loop; B aborts");
         telemetry.update();
         waitForStart();
 
@@ -153,12 +147,7 @@ public class FlywheelCalibrationOpMode extends LinearOpMode {
                     if (dpadDown.pressed()) {
                         gearRatio = Range.clip(gearRatio - GEAR_RATIO_STEP, GEAR_RATIO_MIN, GEAR_RATIO_MAX);
                     }
-                    telemetry.addData("Status", openMaxTicksPerSec > 0
-                            ? "A re-calibrates; Y validates the closed loop"
-                            : "Press A to spool (wheel clear!)");
-                    if (buttonY.pressed() && openMaxTicksPerSec <= 0) {
-                        telemetry.addData("Status", "Press A (open-loop calibration) first - Y compares against its result");
-                    }
+                    telemetry.addData("Status", "A measures open loop (wheel clear!); Y validates the closed loop");
                     telemetry.addData("Battery", batteryText(batteryVoltage()));
                     telemetry.addData("Gearing (motor:flywheel)", String.format(Locale.US,
                             "%.1f:1 (dpad up/down); flywheel RPM = motor RPM / %.1f", gearRatio, gearRatio));
@@ -174,14 +163,14 @@ public class FlywheelCalibrationOpMode extends LinearOpMode {
                         flywheel.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
                         flywheel.setPower(FULL_POWER * DIRECTION);
                         state = State.OPEN_RUNNING;
-                    } else if (buttonY.pressed() && openMaxTicksPerSec > 0) {
+                    } else if (buttonY.pressed()) {
                         samples.clear();
                         results.clear();
                         runTimer.reset();
                         runBatteryVoltage = batteryVoltage();
                         shooter = new Shooter(flywheel, launchServo,
                                 RobotBase.robotId(hardwareMap));
-                        shooter.setFlywheelTargetRpm(FULL_FLYWHEEL_RPM);
+                        shooter.setFlywheelTargetRpm(VALIDATION_SETPOINT_RPM);
                         state = State.VALIDATE_RUNNING;
                     }
                     break;
@@ -250,7 +239,7 @@ public class FlywheelCalibrationOpMode extends LinearOpMode {
                         double plateau = FlywheelCalibrationMath.windowAverage(samples, t - WINDOW_SECONDS, t);
                         flywheel.setPower(0);
                         state = State.IDLE;
-                        reportValidation(plateau, timedOut, shooter);
+                        reportValidation(plateau, timedOut);
                     }
                     break;
                 }
@@ -262,7 +251,7 @@ public class FlywheelCalibrationOpMode extends LinearOpMode {
 
     /**
      * Fills {@link #results} for a finished open-loop run: the measured max in ticks/s,
-     * motor and flywheel RPM, drag, the suggested constant, and spool-up times.
+     * motor and flywheel RPM, drag, and spool-up times.
      */
     private void reportCalibration(double plateauTicksPerSec, boolean timedOut) {
         if (plateauTicksPerSec <= 0) {
@@ -282,58 +271,42 @@ public class FlywheelCalibrationOpMode extends LinearOpMode {
                 plateauTicksPerSec, motorRpm, flywheelRpm, gearRatio));
         results.add(String.format(Locale.US, "Drag: %.1f%% of motor free speed (%.0f RPM)",
                 pctOfFree, MOTOR_FREE_SPEED_RPM));
-        results.add(String.format(Locale.US, "Suggested Shooter.flywheelSpeedRpm = %.0f (motor-shaft RPM)", motorRpm));
         results.add(String.format(Locale.US, "Spool-up from standstill: t63 = %s, t90 = %s, t95 = %s",
                 secondsOrNa(FlywheelCalibrationMath.timeToFraction(samples, plateauTicksPerSec, 0.63)),
                 secondsOrNa(FlywheelCalibrationMath.timeToFraction(samples, plateauTicksPerSec, 0.90)),
                 secondsOrNa(FlywheelCalibrationMath.timeToFraction(samples, plateauTicksPerSec, 0.95))));
         results.add("Battery at run: " + batteryText(runBatteryVoltage));
-        results.add("Next: press Y to validate the closed loop against this max");
+        results.add("Next: press Y to validate the closed loop at the setpoint");
     }
 
     /**
      * Fills {@link #results} for a finished closed-loop validation: what the tuned Shooter
-     * actually achieves at power 1.0, and the capped / not-capped verdict against the
-     * open-loop max.
+     * actually achieves at the team setpoint, and whether it reached it.
      */
-    private void reportValidation(double plateauTicksPerSec, boolean timedOut, Shooter shooter) {
+    private void reportValidation(double plateauTicksPerSec, boolean timedOut) {
         double motorRpm = FlywheelCalibrationMath.ticksPerSecToMotorRpm(plateauTicksPerSec, TICKS_PER_REV);
         double flywheelRpm = FlywheelCalibrationMath.motorRpmToFlywheelRpm(motorRpm, gearRatio);
-        double commandedCap = shooter.fullPowerTargetTicksPerSecond();
-        double commandedRpm = FlywheelCalibrationMath.ticksPerSecToMotorRpm(commandedCap, TICKS_PER_REV);
-        FlywheelCalibrationMath.CapVerdict verdict =
-                FlywheelCalibrationMath.capVerdict(openMaxTicksPerSec, commandedCap, CAP_TOLERANCE);
-        double suggestedRpm = FlywheelCalibrationMath.ticksPerSecToMotorRpm(openMaxTicksPerSec, TICKS_PER_REV);
+        double commandedTicksPerSec = VALIDATION_SETPOINT_RPM * TICKS_PER_REV / 60.0;
 
         results.add(timedOut
                 ? "WARNING: no clean plateau within " + (int) MAX_RUN_SECONDS + " s; numbers are the last 1 s window"
                 : "Plateau confirmed");
         results.add(String.format(Locale.US,
-                "Closed-loop plateau (Shooter at power 1.0): %.0f ticks/s = %.0f motor RPM (%.0f flywheel RPM at %.1f:1 gearing)",
-                plateauTicksPerSec, motorRpm, flywheelRpm, gearRatio));
-        results.add(String.format(Locale.US, "Open-loop max (A run): %.0f ticks/s", openMaxTicksPerSec));
+                "Closed-loop plateau (Shooter at %.0f RPM setpoint): %.0f ticks/s = %.0f motor RPM (%.0f flywheel RPM at %.1f:1 gearing)",
+                VALIDATION_SETPOINT_RPM, plateauTicksPerSec, motorRpm, flywheelRpm, gearRatio));
+        if (openMaxTicksPerSec > 0) {
+            results.add(String.format(Locale.US, "Open-loop max (A run): %.0f ticks/s", openMaxTicksPerSec));
+        }
         results.add("Battery at run: " + batteryText(runBatteryVoltage));
-        results.add(String.format(Locale.US,
-                "Shooter.flywheelSpeedRpm = %.0f commands %.0f ticks/s at power 1.0",
-                commandedRpm, commandedCap));
 
-        if (verdict == FlywheelCalibrationMath.CapVerdict.CAPPED) {
-            double pctUnavailable = 100.0 * (openMaxTicksPerSec - commandedCap) / openMaxTicksPerSec;
+        if (plateauTicksPerSec < commandedTicksPerSec * (1.0 - SETPOINT_TOLERANCE)) {
             results.add(String.format(Locale.US,
-                    "CAPPED: the constant targets %.0f ticks/s but the motor reached %.0f open loop - %.1f%% of full speed is unavailable",
-                    commandedCap, openMaxTicksPerSec, pctUnavailable));
-            results.add(String.format(Locale.US,
-                    "Fix: set Shooter.flywheelSpeedRpm = %.0f (motor-shaft RPM), rebuild, then re-run A and Y to confirm",
-                    suggestedRpm));
+                    "SHORT: closed loop reached only %.0f%% of the %.0f RPM setpoint - battery low, PIDF needs tuning, or the setpoint exceeds what the wheel can reach",
+                    100.0 * plateauTicksPerSec / commandedTicksPerSec, VALIDATION_SETPOINT_RPM));
         } else {
             results.add(String.format(Locale.US,
-                    "Not capped: the %.0f ticks/s target is within %.0f%% of the open-loop max (%.0f ticks/s)",
-                    commandedCap, 100.0 * CAP_TOLERANCE, openMaxTicksPerSec));
-        }
-        if (plateauTicksPerSec < commandedCap * (1.0 - CAP_TOLERANCE)) {
-            results.add(String.format(Locale.US,
-                    "Closed loop reached only %.0f%% of its own target - constant above the real max or battery low; suggested flywheelSpeedRpm: %.0f",
-                    100.0 * plateauTicksPerSec / commandedCap, suggestedRpm));
+                    "Reached setpoint: closed loop held %.0f RPM within %.0f%%",
+                    VALIDATION_SETPOINT_RPM, 100.0 * SETPOINT_TOLERANCE));
         }
     }
 

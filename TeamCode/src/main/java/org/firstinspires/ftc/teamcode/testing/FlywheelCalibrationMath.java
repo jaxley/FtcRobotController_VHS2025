@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * Pure math for {@link FlywheelCalibrationOpMode}: velocity-window plateau detection,
- * spool-up interpolation, RPM conversion, and the capped/not-capped verdict.
+ * spool-up interpolation, and RPM conversion.
  *
  * <p>No Android imports: this class is JVM-unit-testable
  * ({@code FlywheelCalibrationMathTest}). All velocities are magnitudes in motor-shaft
@@ -71,20 +71,5 @@ final class FlywheelCalibrationMath {
             }
         }
         return Double.NaN;
-    }
-
-    /** Outcome of comparing the commanded full-power target with the measured open-loop max. */
-    enum CapVerdict {
-        CAPPED, NOT_CAPPED
-    }
-
-    /**
-     * Capped iff the ticks/sec the current constants command at power 1.0 sit more than
-     * {@code tolerance} below the open-loop maximum the hardware actually reached; the
-     * tolerance absorbs plateau-measurement noise and battery sag between runs.
-     */
-    static CapVerdict capVerdict(double openLoopMaxTicksPerSec, double commandedCapTicksPerSec, double tolerance) {
-        return commandedCapTicksPerSec < (1.0 - tolerance) * openLoopMaxTicksPerSec
-                ? CapVerdict.CAPPED : CapVerdict.NOT_CAPPED;
     }
 }

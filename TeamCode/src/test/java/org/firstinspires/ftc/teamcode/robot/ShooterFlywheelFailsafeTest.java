@@ -198,9 +198,20 @@ public class ShooterFlywheelFailsafeTest {
             return 0;
         }
 
+        // Shooter's setpoint ceiling comes from the motor config's maxRPM; the fake mirrors
+        // the robot's goBILDA 6000 RPM @ 28 ticks/rev motor.
+        private static final double MOTOR_MAX_RPM = 6000;
+        private final MotorConfigurationType motorType = motorTypeWithMaxRpm(MOTOR_MAX_RPM);
+
+        private static MotorConfigurationType motorTypeWithMaxRpm(double maxRpm) {
+            MotorConfigurationType type = new MotorConfigurationType();
+            type.setMaxRPM(maxRpm);
+            return type;
+        }
+
         @Override
         public MotorConfigurationType getMotorType() {
-            return null;
+            return motorType;
         }
 
         @Override
@@ -567,7 +578,7 @@ public class ShooterFlywheelFailsafeTest {
         @Test
         @DisplayName("disconnected encoder (reads 0 regardless of motor) trips the same way")
         public void encoderDisconnectedTripsAfterStallWindow() throws Exception {
-            startFlywheelAtRpm(4414); // target ~ -2060 tps
+            startFlywheelAtRpm(3400); // target ~ -1587 tps
             motor.velocity = 0;        // encoder dead: reports zero even if the wheel spins
 
             atMillis(STALL_MS + 1);
@@ -706,8 +717,8 @@ public class ShooterFlywheelFailsafeTest {
             startFlywheelAtRpm(3400);
             assertEquals(1, motor.setVelocityCount, "after the failsafe no new velocity command may be issued");
             assertEquals(1, motor.setPowerCount, "after the failsafe the motor must be driven by raw power");
-            // Failsafe fallback power = targetRpm / flywheelSpeedRpm (3400 / 4414).
-            assertEquals(3400.0 / 4414.0, motor.commandedPower, 1e-9);
+            // Failsafe fallback power = targetRpm / motor max RPM (3400 / 6000).
+            assertEquals(3400.0 / 6000.0, motor.commandedPower, 1e-9);
         }
     }
 

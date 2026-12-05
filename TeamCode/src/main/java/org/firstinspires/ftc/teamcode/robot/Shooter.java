@@ -25,17 +25,14 @@ public class Shooter {
 
     private boolean initialized = false;
 
-    // Full-power speed in MOTOR-shaft RPM, measured open loop on a fresh battery with the
-    // flywheel attached (4414 was measured with last year's flywheel at motor:flywheel 1:1 -
-    // recalibrate with the "Flywheel Calibration" OpMode when the flywheel or gearing changes).
-    // The encoder counts motor-shaft revs (28/rev), so this stays motor-side even with gearing
-    // between motor and flywheel: flywheel-shaft RPM = flywheelSpeedRpm / gearing.
-    final double flywheelSpeedRpm = 4414; // RPM
+    // Setpoint ceiling: the motor's max RPM from its Driver Station configuration
+    // (goBILDA 6000 RPM @ 28 ticks/rev), read once from the hardware. Clipping keeps the
+    // setpoint positive and within what the motor can actually spin.
+    final double flywheelMaxRpm;
 
     // The flywheel setpoint, like a thermostat's target temperature: the closed loop in the
     // motor controller (setVelocity under RUN_USING_ENCODER) turns power up and down until
-    // the measured speed reaches it. Motor-shaft RPM, so the ceiling is flywheelSpeedRpm.
-    // Default 3400 ≈ last season's 0.77 power fraction (0.77 x 4414).
+    // the measured speed reaches it. Motor-shaft RPM, so the ceiling is flywheelMaxRpm.
     double flywheelTargetRpm = 3400;
 
     private static final double MIN_FLYWHEEL_RPM = 1000;
@@ -87,6 +84,7 @@ public class Shooter {
     public Shooter(DcMotorEx flywheel, Servo fireServo, RobotBase.RobotId robotId) {
         this.flywheel = flywheel;
         this.fireServo = fireServo;
+        this.flywheelMaxRpm = flywheel.getMotorType().getMaxRPM();
         boolean beta = robotId == RobotBase.RobotId.BETABOT;
         this.fireUpPos = beta ? BETA_FIRE_POS : ALPHA_FIRE_POS;      // UNKNOWN falls to Alpha: safe default
         this.fireDownPos = beta ? BETA_REST_POS : ALPHA_REST_POS;
@@ -188,9 +186,9 @@ public class Shooter {
             dpadDown.update(gamepad.dpad_down);
             // dpad up and down nudge the setpoint by FLYWHEEL_RPM_STEP
             if (dpadUp.pressed()) {
-                flywheelTargetRpm = Range.clip(flywheelTargetRpm + FLYWHEEL_RPM_STEP, MIN_FLYWHEEL_RPM, flywheelSpeedRpm);
+                flywheelTargetRpm = Range.clip(flywheelTargetRpm + FLYWHEEL_RPM_STEP, MIN_FLYWHEEL_RPM, flywheelMaxRpm);
             } else if (dpadDown.pressed()) {
-                flywheelTargetRpm = Range.clip(flywheelTargetRpm - FLYWHEEL_RPM_STEP, MIN_FLYWHEEL_RPM, flywheelSpeedRpm);
+                flywheelTargetRpm = Range.clip(flywheelTargetRpm - FLYWHEEL_RPM_STEP, MIN_FLYWHEEL_RPM, flywheelMaxRpm);
             }
 
             flywheelRunning = (gamepad.left_trigger > triggerDZ);
@@ -251,26 +249,16 @@ public class Shooter {
     }
 
     /**
-     * Motor-shaft ticks/sec the closed loop commands at power 1.0 with the current tuning
-     * constants (magnitude; SHOOTER_FLYWHEEL_DIRECTION is not applied). The Flywheel
-     * Calibration OpMode compares this against the open-loop max the hardware reaches to
-     * report whether the constant artificially caps full power.
-     */
-    public double fullPowerTargetTicksPerSecond() {
-        return flywheelSpeedRpm * FLYWHEEL_RPM_2_CLICKS_PER_SECOND_CONVERSION;
-    }
-
-    /**
      * Sets the teleop flywheel setpoint (motor-shaft RPM), clipped to the range startFlywheel
-     * enforces. The Flywheel Calibration OpMode sets the measured max RPM to validate the
-     * closed loop at full speed.
+     * enforces. The Flywheel Calibration OpMode sets the team setpoint to validate the
+     * closed loop reaches it.
      */
     public void setFlywheelTargetRpm(double targetRpm) {
-        this.flywheelTargetRpm = Range.clip(targetRpm, MIN_FLYWHEEL_RPM, flywheelSpeedRpm);
+        this.flywheelTargetRpm = Range.clip(targetRpm, MIN_FLYWHEEL_RPM, flywheelMaxRpm);
     }
 
     public void startFlywheel(TelemetryMirror telemetryMirror, double targetRpm) {
-        targetRpm = Range.clip(targetRpm, MIN_FLYWHEEL_RPM, flywheelSpeedRpm);  // com.qualcomm.robotcore.util.Range
+        targetRpm = Range.clip(targetRpm, MIN_FLYWHEEL_RPM, flywheelMaxRpm);  // com.qualcomm.robotcore.util.Range
         telemetryMirror.addData(FLYWHEEL, String.format("%.0f RPM", targetRpm));
         this.targetVelocity = targetRpm * FLYWHEEL_RPM_2_CLICKS_PER_SECOND_CONVERSION * SHOOTER_FLYWHEEL_DIRECTION;
         telemetryMirror.addData("use_encoder",use_encoder);
@@ -279,9 +267,9 @@ public class Shooter {
             telemetryMirror.addData("Measured Velocity: ", flywheel.getVelocity());
             flywheel.setVelocity(targetVelocity);
         } else {
-            // Failsafe fallback: the setpoint expressed as the open-loop power fraction that
-            // reaches it at full battery (targetRpm / flywheelSpeedRpm).
-            double power = Range.clip(targetRpm / flywheelSpeedRpm, 0.0, 1.0);
+            // Failsafe fallback: the setpoint as a fraction of the motor's max RPM, mapped
+            // onto the 0-1 power range.
+            double power = Range.clip(targetRpm / flywheelMaxRpm, 0.0, 1.0);
             telemetryMirror.addData("Target Power: ", power);
             flywheel.setPower(power);
             telemetryMirror.addData("Measured Power: ", flywheel.getPower());

@@ -15,10 +15,9 @@ import java.util.List;
  * Unit tests for {@link FlywheelCalibrationMath}, the pure math behind
  * FlywheelCalibrationOpMode.
  *
- * <p>Numbers are realistic: {@code Shooter.flywheelSpeedRpm = 4414} motor-shaft RPM =
- * 2060 ticks/s at 28 ticks/rev, the value being recalibrated for the new flywheel and
- * gearing. A regression here changes the calibration number the team copies into Shooter
- * or the capped/not-capped verdict printed on the Driver Station.
+ * <p>Numbers are realistic: the motor's 6000 RPM free speed = 2800 ticks/s at 28 ticks/rev.
+ * A regression here changes the RPM numbers printed on the Driver Station during a
+ * calibration run.
  */
 @DisplayName("FlywheelCalibrationMath")
 public class FlywheelCalibrationMathTest {
@@ -29,9 +28,9 @@ public class FlywheelCalibrationMathTest {
     // RPM conversion
 
     @Test
-    @DisplayName("2060 ticks/s at 28 ticks/rev is the 4414 motor RPM the constant encodes")
-    public void ticksPerSecToMotorRpm_matchesThe4414Provenance() {
-        assertEquals(4414.2857, FlywheelCalibrationMath.ticksPerSecToMotorRpm(2060, TICKS_PER_REV), 1e-3);
+    @DisplayName("2800 ticks/s at 28 ticks/rev is the 6000 RPM motor free speed")
+    public void ticksPerSecToMotorRpm_matchesTheMotorFreeSpeed() {
+        assertEquals(6000.0, FlywheelCalibrationMath.ticksPerSecToMotorRpm(2800, TICKS_PER_REV), 1e-3);
     }
 
     @Test
@@ -39,34 +38,6 @@ public class FlywheelCalibrationMathTest {
     public void motorRpmToFlywheelRpm_reductionHalvesNotDoubles() {
         assertEquals(2500, FlywheelCalibrationMath.motorRpmToFlywheelRpm(5000, 2.0), 1e-9);
         assertEquals(5000, FlywheelCalibrationMath.motorRpmToFlywheelRpm(5000, 1.0), 1e-9);
-    }
-
-    // ------------------------------------------------------------------
-    // Capped / not-capped verdict
-
-    @Test
-    @DisplayName("a 2060 ticks/s cap against a 2790 ticks/s max is CAPPED")
-    public void capVerdict_understatedConstantIsCapped() {
-        assertEquals(FlywheelCalibrationMath.CapVerdict.CAPPED,
-                FlywheelCalibrationMath.capVerdict(2790, 2060, 0.05));
-    }
-
-    @Test
-    @DisplayName("a cap within tolerance of the max, or above it, is not a cap")
-    public void capVerdict_capAtOrAboveMaxIsNotCapped() {
-        assertEquals(FlywheelCalibrationMath.CapVerdict.NOT_CAPPED,
-                FlywheelCalibrationMath.capVerdict(2790, 2790 * 0.96, 0.05)); // 4% under: inside tolerance
-        assertEquals(FlywheelCalibrationMath.CapVerdict.NOT_CAPPED,
-                FlywheelCalibrationMath.capVerdict(2790, 3000, 0.05)); // overstates: a different failure
-    }
-
-    @Test
-    @DisplayName("the tolerance boundary itself is not a cap (strictly-below comparison)")
-    public void capVerdict_exactToleranceBoundaryIsNotCapped() {
-        assertEquals(FlywheelCalibrationMath.CapVerdict.NOT_CAPPED,
-                FlywheelCalibrationMath.capVerdict(2000, 1900, 0.05));
-        assertEquals(FlywheelCalibrationMath.CapVerdict.CAPPED,
-                FlywheelCalibrationMath.capVerdict(2000, 1899.99, 0.05));
     }
 
     // ------------------------------------------------------------------
