@@ -28,7 +28,7 @@ public class Poses {
         // The factory automatically handles point-reflection for the Red Alliance!
         posesByName = new EnumMap<>(Map.ofEntries(
                 Map.entry(NamedPose.SHOOTING_LOWER_1, p.of(59, 9, Math.toRadians(90))),
-                Map.entry(NamedPose.SHOOTING_UPPER_1, p.of(59, 9, Math.toRadians(270))),
+                Map.entry(NamedPose.SHOOTING_UPPER_1, p.of(58, 126.5, Math.toRadians(270))),
                 Map.entry(NamedPose.PARK_LOWER, p.of(10.5, 94, Math.toRadians(0))),
                 Map.entry(NamedPose.PARK_UPPER, p.of(10, 118, Math.toRadians(0))),
                 Map.entry(NamedPose.UPPER_FLOWER, p.of(47, 127, Math.toRadians(90))),

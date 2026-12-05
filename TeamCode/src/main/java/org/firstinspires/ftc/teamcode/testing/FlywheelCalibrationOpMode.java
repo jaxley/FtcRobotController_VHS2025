@@ -10,6 +10,7 @@ import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
+import org.firstinspires.ftc.teamcode.robot.RobotBase;
 import org.firstinspires.ftc.teamcode.robot.RobotConstants;
 import org.firstinspires.ftc.teamcode.robot.Shooter;
 import org.firstinspires.ftc.teamcode.utils.DButton;
@@ -60,6 +61,9 @@ public class FlywheelCalibrationOpMode extends LinearOpMode {
     private static final int DIRECTION = -1;
     private static final double MOTOR_FREE_SPEED_RPM = 6000;
     private static final double FULL_POWER = 1.0;
+    // Mirrors Shooter.flywheelSpeedRpm (the setpoint ceiling): the validation drives the
+    // closed loop at the measured max so the capped/not-capped verdict stays meaningful.
+    private static final double FULL_FLYWHEEL_RPM = 4414;
 
     // Gearing (motor revs per flywheel rev): reporting only, adjustable with dpad up/down.
     private static final double GEAR_RATIO_STEP = 0.1;
@@ -175,8 +179,9 @@ public class FlywheelCalibrationOpMode extends LinearOpMode {
                         results.clear();
                         runTimer.reset();
                         runBatteryVoltage = batteryVoltage();
-                        shooter = new Shooter(flywheel, launchServo);
-                        shooter.setFlywheelPower(FULL_POWER);
+                        shooter = new Shooter(flywheel, launchServo,
+                                RobotBase.robotId(hardwareMap));
+                        shooter.setFlywheelTargetRpm(FULL_FLYWHEEL_RPM);
                         state = State.VALIDATE_RUNNING;
                     }
                     break;

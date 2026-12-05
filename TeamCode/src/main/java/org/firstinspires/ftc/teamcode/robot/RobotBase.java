@@ -103,7 +103,7 @@ public class RobotBase {
                 hardwareMap.get(DcMotor.class, RobotConstants.Motor.INTAKE_ASSISTANT));
 
         shooter = new Shooter(hardwareMap.get(DcMotorEx.class, RobotConstants.Motor.FLYWHEEL),
-                hardwareMap.get(Servo.class, RobotConstants.Motor.LAUNCH_SERVO));
+                hardwareMap.get(Servo.class, RobotConstants.Motor.LAUNCH_SERVO), robotId(hardwareMap));
 
         flowerCollection = new FlowerCollection(hardwareMap.get(Servo.class, RobotConstants.Motor.COLLECT_SERVO),
                 hardwareMap.get(Servo.class, RobotConstants.Motor.COLLECT_SERVO_2));

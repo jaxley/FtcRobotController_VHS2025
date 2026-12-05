@@ -23,18 +23,17 @@ public class ShootParkAuto extends PanelsOpMode {
     private Path pathToShoot;
     private Path pathToPark;
 
-    private static final double FLYWHEEL_POWER = 0.76;
+    private static final double FLYWHEEL_TARGET_RPM = 3355; // 0.76 x 4414, last season tuned power
     private static final double INTAKE_RUN_SECONDS = 6.0;
 
     private enum State { START, SHOOTING, PARKING, FINISHED }
     private State state = State.START;
 
     private final ElapsedTime stateTimer = new ElapsedTime();
-    private boolean fired = false;
+    private boolean flywheelStarted = false;
+    private boolean passageOpened = false;
     private boolean pathToParkStarted = false;
 
-    protected ShootParkAuto () {
-    }
     public ShootParkAuto(Poses.Alliance alliance) {
         this.alliance = alliance;
     }
@@ -84,14 +83,26 @@ public class ShootParkAuto extends PanelsOpMode {
                 if (follower.isBusy()) {
                     break;
                 }
-                if (!fired) {
-                    follower.hold(follower.pose());
+                follower.hold(follower.pose());
 
+                if (!flywheelStarted) {
+                    // Spool the flywheel BEFORE opening the passage: the preloaded ball
+                    // must hit an already-spinning wheel, not one commanded this loop.
+                    shooter.startFlywheel(telemetryMirror, FLYWHEEL_TARGET_RPM);
+                    flywheelStarted = true;
+                }
+                if (!shooter.readyToFire(telemetryMirror)) {
+                    // Flywheel still spooling; do not open the passage or feed yet.
+                    break;
+                }
+
+                if (!passageOpened) {
+                    // Open the fire passage and start the feed window. The servo stays
+                    // open while the intake pushes balls up into the shooter; it closes
+                    // on shooter.reset() at the PARKING transition.
                     shooter.fire(telemetryMirror);
-                    fired = true;
-
-                    shooter.startFlywheel(telemetryMirror, FLYWHEEL_POWER);
                     stateTimer.reset();
+                    passageOpened = true;
                 }
 
                 intake.loadBallToShooter(telemetryMirror);
