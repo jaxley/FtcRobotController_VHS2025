@@ -33,7 +33,7 @@ public class Shooter {
     // The flywheel setpoint, like a thermostat's target temperature: the closed loop in the
     // motor controller (setVelocity under RUN_USING_ENCODER) turns power up and down until
     // the measured speed reaches it. Motor-shaft RPM, so the ceiling is flywheelMaxRpm.
-    double flywheelTargetRpm = 3400;
+    double flywheelTargetRpm = 3750;
 
     private static final double MIN_FLYWHEEL_RPM = 1000;
     private static final double FLYWHEEL_RPM_STEP = 50;
@@ -49,19 +49,24 @@ public class Shooter {
     // the servo-bench test. Beta uses last year's positions - NOT yet bench-verified with
     // the current servo direction wiring; check "will not hold fire" on first run.
     private static final double ALPHA_FIRE_POS = 0.15;
+    private static final double ALPHA_PARTWAY_POS = 0;
     private static final double ALPHA_REST_POS = 0.45;
     private static final double BETA_FIRE_POS = 0.35;
+    private static final double BETA_PARTWAY_POS = 0.35;
     private static final double BETA_REST_POS = 0.15;
 
     final double fireUpPos;    // commanded by fire()
+    final double firePartwayPos;
     final double fireDownPos;  // commanded by reset()
 
     final double firePeriodMs = 100; // ms
+    final double firePauseMs = 200;
     private final ElapsedTime fireTimer = new ElapsedTime();
     double fireTime = 0;
     private static final double LOOP_LAG_WARN_MS = 100; // loop slower than this can swallow brief fire presses
     private final ElapsedTime loopTimer = new ElapsedTime();
     private static ElapsedTime stopWatch = new ElapsedTime();
+    private static ElapsedTime firePause = new ElapsedTime();
 
     final double triggerDZ = 0.25;
     //control vars
@@ -84,9 +89,10 @@ public class Shooter {
     public Shooter(DcMotorEx flywheel, Servo fireServo, RobotBase.RobotId robotId) {
         this.flywheel = flywheel;
         this.fireServo = fireServo;
-        this.flywheelMaxRpm = flywheel.getMotorType().getMaxRPM();
+        this.flywheelMaxRpm = 6000;
         boolean beta = robotId == RobotBase.RobotId.BETABOT;
         this.fireUpPos = beta ? BETA_FIRE_POS : ALPHA_FIRE_POS;      // UNKNOWN falls to Alpha: safe default
+        this.firePartwayPos = beta ? BETA_PARTWAY_POS : ALPHA_PARTWAY_POS;
         this.fireDownPos = beta ? BETA_REST_POS : ALPHA_REST_POS;
         // Keep the config-default direction (FORWARD): verified on AlphaBot
         // 2026-11-14 via the servo-bench test — fireUpPos opens/fire, fireDownPos closes/rest.
@@ -280,6 +286,11 @@ public class Shooter {
         telemetryMirror.addData(SUBSYSTEM_NAME, FIRING);
         fireTime = firePeriodMs;
         fireServo.setPosition(fireUpPos);
+        if (firePause.milliseconds() >= firePauseMs) {
+            fireServo.setPosition(firePartwayPos);
+
+        }
+
     }
 
     public void reset(TelemetryMirror telemetryMirror) {

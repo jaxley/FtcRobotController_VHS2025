@@ -41,7 +41,7 @@ public class Intake {
     }
 
     public void loadBallToShooter(TelemetryMirror telemetryMirror) {
-        intakeAssistant.setPower(-intakeFwdPower);
+        intakeAssistant.setPower(-intakeFwdPower * 0.85);
         motor.setPower(intakeFwdPower);
     }
 

@@ -19,6 +19,7 @@ public class Limelight {
 
     private final Limelight3A limelight;
     private boolean initialized = false;
+    private boolean aimedAtGoal = false;
     private final DButton targetingButton = new DButton();
     private final Gamepad trackingGamepad = new Gamepad();
 
@@ -37,10 +38,11 @@ public class Limelight {
         targetingButton.update(gamepad.y);
         telemetryMirror.addData("Limelight targeting active", targetingButton.isHeld());
 
-        if (targetingButton.isHeld()) {
-            calculateTargetingVectors(telemetryMirror);
-        } else {
+        LLResult result = limelight.getLatestResult();
+        if (targetingButton.isHeld() && result != null && result.isValid()) {
             stop(telemetryMirror);
+        } else {
+            calculateTargetingVectors(telemetryMirror);
         }
     }
 
