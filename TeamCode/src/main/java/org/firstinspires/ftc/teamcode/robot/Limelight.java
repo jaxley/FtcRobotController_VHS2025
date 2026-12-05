@@ -16,9 +16,9 @@ public class Limelight {
     final double MAX_TURN_POWER = 0.45;
     final double TARGET_TOLERANCE_DEG = 1.2;
     final double SEARCH_ROTATION_SPEED = 0.32;
-
     private final Limelight3A limelight;
     private boolean initialized = false;
+    private boolean aimedAtGoal = false;
     private final DButton targetingButton = new DButton();
     private final Gamepad trackingGamepad = new Gamepad();
 
@@ -37,10 +37,14 @@ public class Limelight {
         targetingButton.update(gamepad.y);
         telemetryMirror.addData("Limelight targeting active", targetingButton.isHeld());
 
-        if (targetingButton.isHeld()) {
+        if (targetingButton.isHeld() && !aimedAtGoal) {
             calculateTargetingVectors(telemetryMirror);
         } else {
             stop(telemetryMirror);
+        }
+
+        if (targetingButton.released()) {
+            aimedAtGoal = false;
         }
     }
 
@@ -87,6 +91,7 @@ public class Limelight {
         if (Math.abs(tx) < TARGET_TOLERANCE_DEG) {
             telemetryMirror.addData(SUBSYSTEM_NAME + " Lock Status", "Target Centered");
             trackingGamepad.right_stick_x = 0.0f;
+            aimedAtGoal = true;
             return;
         }
 

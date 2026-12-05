@@ -12,6 +12,8 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.teamcode.utils.DButton;
 import org.firstinspires.ftc.teamcode.utils.TelemetryMirror;
 
+import java.lang.Math;
+
 public class Shooter {
     public static final String STOPPED = "stopped";
     public static final String FIRING = "firing";
@@ -50,11 +52,25 @@ public class Shooter {
     // the current servo direction wiring; check "will not hold fire" on first run.
     private static final double ALPHA_FIRE_POS = 0.15;
     private static final double ALPHA_REST_POS = 0.45;
+    private static final double ALPHA_MID_POS = 0.25;
     private static final double BETA_FIRE_POS = 0.35;
     private static final double BETA_REST_POS = 0.15;
+    private static final double BETA_MID_POS = 0.25;
 
     final double fireUpPos;    // commanded by fire()
     final double fireDownPos;  // commanded by reset()
+    final double fireMidPos; // commanded by calculateServoSinPosition()
+
+    // Fire-servo state: fire() opens the passage and the servo oscillates between
+    // fireUpPos and fireMidPos until reset() is told to close it, which stops the
+    // oscillation and parks the servo at fireDownPos. The flag is the single source
+    // of truth (position comparisons miss, e.g., a mid-swing position).
+    private boolean fireServoOpen = false;
+
+    // Oscillation phase runs on its own timer so the teleop fire-hold timer (reset
+    // every loop while the button is held) can't restart the sine wave each loop.
+    private static final double FIRE_OSC_PERIOD_MS = 300; // one full open<->mid swing
+    private final ElapsedTime oscTimer = new ElapsedTime();
 
     final double firePeriodMs = 100; // ms
     private final ElapsedTime fireTimer = new ElapsedTime();
@@ -88,6 +104,7 @@ public class Shooter {
         boolean beta = robotId == RobotBase.RobotId.BETABOT;
         this.fireUpPos = beta ? BETA_FIRE_POS : ALPHA_FIRE_POS;      // UNKNOWN falls to Alpha: safe default
         this.fireDownPos = beta ? BETA_REST_POS : ALPHA_REST_POS;
+        this.fireMidPos = beta ? BETA_MID_POS : ALPHA_MID_POS;
         // Keep the config-default direction (FORWARD): verified on AlphaBot
         // 2026-11-14 via the servo-bench test — fireUpPos opens/fire, fireDownPos closes/rest.
         // A REVERSE override here mirrors both ends and the servo will not hold fire.
@@ -216,17 +233,25 @@ public class Shooter {
             fireButton.update(gamepad.x);
             telemetryMirror.addData("Fire Button", fireButton.isHeld() ? "held" : "-");
             telemetryMirror.addData("Fire Servo Pos", fireServo.getPosition());
-            // Hold the fire position the whole time the button is held (re-commanding
-            // it every loop), then keep holding until firePeriodMs has elapsed since
-            // the LAST fire command, using a dedicated timer. Measuring the hold with
-            // time-between-loops breaks when the opmode loop runs slower than the hold
-            // period: the next loop exhausts the budget and immediately resets.
+
+            // Keep the passage open the whole time the button is held, then keep it
+            // open until firePeriodMs has elapsed since the LAST fire command, using
+            // a dedicated timer. Measuring the hold with time-between-loops breaks
+            // when the opmode loop runs slower than the hold period: the next loop
+            // exhausts the budget and immediately resets.
             if (fireButton.isHeld()) {
                 fire(telemetryMirror);
                 fireTimer.reset();
-            } else if (fireTimer.milliseconds() >= firePeriodMs) {
+            } else if (fireServoOpen && fireTimer.milliseconds() >= firePeriodMs) {
                 reset(telemetryMirror);
             }
+        }
+
+        // While the passage is open, oscillate the fire servo between open and mid.
+        // Outside the TELEOP_MODE gate so autos that call run() each loop get the
+        // same wiggling feed. reset() clears the flag and parks the servo closed.
+        if (fireServoOpen) {
+            fireServo.setPosition(calculateServoSinPosition(oscTimer));
         }
        // fireTime -= getRuntime() - lastMillis;
     }
@@ -276,14 +301,37 @@ public class Shooter {
         }
     }
 
+    public double calculateServoSinPosition(ElapsedTime time) {
+        // Phase in radians: one full open<->mid swing every FIRE_OSC_PERIOD_MS.
+        // (Passing milliseconds straight into Math.sin gives a ~318 Hz wave — the
+        // servo just sees noise; the argument must be scaled to radians.)
+        double phase = 2 * Math.PI * time.milliseconds() / FIRE_OSC_PERIOD_MS;
+
+        // calculate each term of |(b-a)/2|sin(x+(pi/2))+((b+a)/2)
+        double termOne = Math.abs((this.fireUpPos - this.fireMidPos) / 2);
+        double termTwo = Math.sin(phase + (Math.PI / 2));
+        double termThree = (this.fireUpPos + this.fireMidPos) / 2;
+
+        // calculate the terms and return it
+        return (termOne * termTwo) + termThree;
+    }
+
     public void fire(TelemetryMirror telemetryMirror) {
         telemetryMirror.addData(SUBSYSTEM_NAME, FIRING);
         fireTime = firePeriodMs;
-        fireServo.setPosition(fireUpPos);
+        if (!fireServoOpen) {
+            // Open the passage and start the oscillation at the top of its swing
+            // (phase 0 evaluates to fireUpPos). Re-fire while already open is a
+            // no-op for the servo so the sine wave keeps running uninterrupted.
+            fireServoOpen = true;
+            oscTimer.reset();
+            fireServo.setPosition(fireUpPos);
+        }
     }
 
     public void reset(TelemetryMirror telemetryMirror) {
         telemetryMirror.addData(SUBSYSTEM_NAME, "reset");
+        fireServoOpen = false;
         fireServo.setPosition(fireDownPos);
     }
 
