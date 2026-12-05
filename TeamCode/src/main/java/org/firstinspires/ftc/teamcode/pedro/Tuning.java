@@ -9,6 +9,7 @@ import org.firstinspires.ftc.teamcode.pedro.procedures.ForesightTuner;
 import org.firstinspires.ftc.teamcode.pedro.procedures.MecanumTuner;
 import org.firstinspires.ftc.teamcode.pedro.procedures.Tests;
 import org.firstinspires.ftc.teamcode.pedro.procedures.ThreeWheelHistory;
+import org.firstinspires.ftc.teamcode.pedro.procedures.ThreeWheelIMUTuner;
 import org.firstinspires.ftc.teamcode.pedro.procedures.ThreeWheel3Tuner;
 import org.firstinspires.ftc.teamcode.pedro.procedures.ThreeWheelLive;
 import org.firstinspires.ftc.teamcode.pedro.procedures.ThreeWheelTuner;
@@ -28,6 +29,11 @@ public class Tuning {
     @Tuner(name = "Three Wheel Tuner")
     public static Procedure threeWheelTuner() {
         return new ThreeWheelTuner();
+    }
+
+    @Tuner(name = "Three Wheel + IMU Tuner")
+    public static Procedure threeWheelIMUTuner() {
+        return new ThreeWheelIMUTuner();
     }
 
     @Tuner(name = "Past measurements")

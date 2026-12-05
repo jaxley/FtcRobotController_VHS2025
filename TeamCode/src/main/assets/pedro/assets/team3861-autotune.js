@@ -434,7 +434,7 @@
             actions.append(button("Keep saved readings", () => submit("back")));
         } else {
             control.append(element("h2", "", page.phase === "disconnected" ? "Connection interrupted" : "Measurement stopped"));
-            showStatus(control, page.instruction && page.phase === "error" ? page.instruction : "Reopen Three Wheel Tuner to resume.");
+            showStatus(control, page.instruction && page.phase === "error" ? page.instruction : "Reopen the tuner to resume.");
             actions.append(button("Back to Tune menu", () => location.assign("/"), true));
         }
         control.append(actions);
@@ -447,7 +447,7 @@
         deck.hidden = false;
         deck.replaceChildren();
         const header = element("header", "three-wheel-header");
-        header.append(element("h1", "", "Three Wheel Tuner"));
+        header.append(element("h1", "", page.title || "Three Wheel Tuner"));
         const headerActions = element("div", "three-wheel-actions");
         if (page.phase === "steps") headerActions.append(button("Past measurements", () => submit("HISTORY")));
         if (["steps", "prepare", "review", "complete", "setup", "new-set"].includes(page.phase)) {
