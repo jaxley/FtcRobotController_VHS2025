@@ -32,22 +32,32 @@ public class Shooter {
     // between motor and flywheel: flywheel-shaft RPM = flywheelSpeedRpm / gearing.
     final double flywheelSpeedRpm = 4414; // RPM
 
-    double flywheelPower = 0.77;
+    // The flywheel setpoint, like a thermostat's target temperature: the closed loop in the
+    // motor controller (setVelocity under RUN_USING_ENCODER) turns power up and down until
+    // the measured speed reaches it. Motor-shaft RPM, so the ceiling is flywheelSpeedRpm.
+    // Default 3400 ≈ last season's 0.77 power fraction (0.77 x 4414).
+    double flywheelTargetRpm = 3400;
 
-    private static final double minFlywheelPower = 0.1;
-    private static final double maxFlywheelPower = 1.0;
+    private static final double MIN_FLYWHEEL_RPM = 1000;
+    private static final double FLYWHEEL_RPM_STEP = 50;
     final double FLYWHEEL_RPM_2_CLICKS_PER_SECOND_CONVERSION = (double) 28 /60;
-    private double targetVelocity = flywheelPower * flywheelSpeedRpm
+    private double targetVelocity = flywheelTargetRpm
             * FLYWHEEL_RPM_2_CLICKS_PER_SECOND_CONVERSION;
 
     private int lastFlywheelPosition = 0;
     private boolean use_encoder = true;
 
-    public static class FiringServo {
-        static double fireDownPos = 0.45;
-    }
+    // Fire-servo positions, per robot: fire() opens the passage (fireUpPos), reset()
+    // parks it closed (fireDownPos). Alpha values verified on the robot 2026-11-14 via
+    // the servo-bench test. Beta uses last year's positions - NOT yet bench-verified with
+    // the current servo direction wiring; check "will not hold fire" on first run.
+    private static final double ALPHA_FIRE_POS = 0.15;
+    private static final double ALPHA_REST_POS = 0.45;
+    private static final double BETA_FIRE_POS = 0.35;
+    private static final double BETA_REST_POS = 0.15;
 
-    final double fireUpPos = 0.15;
+    final double fireUpPos;    // commanded by fire()
+    final double fireDownPos;  // commanded by reset()
 
     final double firePeriodMs = 100; // ms
     private final ElapsedTime fireTimer = new ElapsedTime();
@@ -74,11 +84,14 @@ public class Shooter {
     private boolean flywheelFaulted = false;
     private final ElapsedTime faultTimer = new ElapsedTime();
 
-    public Shooter(DcMotorEx flywheel, Servo fireServo) {
+    public Shooter(DcMotorEx flywheel, Servo fireServo, RobotBase.RobotId robotId) {
         this.flywheel = flywheel;
         this.fireServo = fireServo;
-        // Keep the config-default direction (FORWARD): verified on the robot
-        // 2026-11-14 via the servo-bench test — 0.15 = open/fire, 0.45 = closed/rest.
+        boolean beta = robotId == RobotBase.RobotId.BETABOT;
+        this.fireUpPos = beta ? BETA_FIRE_POS : ALPHA_FIRE_POS;      // UNKNOWN falls to Alpha: safe default
+        this.fireDownPos = beta ? BETA_REST_POS : ALPHA_REST_POS;
+        // Keep the config-default direction (FORWARD): verified on AlphaBot
+        // 2026-11-14 via the servo-bench test — fireUpPos opens/fire, fireDownPos closes/rest.
         // A REVERSE override here mirrors both ends and the servo will not hold fire.
     }
 
@@ -173,23 +186,25 @@ public class Shooter {
         if (TELEOP_MODE) {
             dpadUp.update(gamepad.dpad_up);
             dpadDown.update(gamepad.dpad_down);
-            // dpad up and down can change flywheel power by 5% of max power
+            // dpad up and down nudge the setpoint by FLYWHEEL_RPM_STEP
             if (dpadUp.pressed()) {
-                flywheelPower = Range.clip(flywheelPower + 0.01, minFlywheelPower, maxFlywheelPower);
+                flywheelTargetRpm = Range.clip(flywheelTargetRpm + FLYWHEEL_RPM_STEP, MIN_FLYWHEEL_RPM, flywheelSpeedRpm);
             } else if (dpadDown.pressed()) {
-                flywheelPower = Range.clip(flywheelPower - 0.01, minFlywheelPower, maxFlywheelPower);
+                flywheelTargetRpm = Range.clip(flywheelTargetRpm - FLYWHEEL_RPM_STEP, MIN_FLYWHEEL_RPM, flywheelSpeedRpm);
             }
 
             flywheelRunning = (gamepad.left_trigger > triggerDZ);
             if (flywheelRunning) {
-                startFlywheel(telemetryMirror, flywheelPower);
+                startFlywheel(telemetryMirror, flywheelTargetRpm);
                 flywheelFailsafe(telemetryMirror);
             } else {
                 stop(telemetryMirror);
                 faultTimer.reset();
             }
 
-            telemetryMirror.addData("Current Speed: ", flywheel.getPower());
+            telemetryMirror.addData("Flywheel setpoint", String.format("%.0f RPM", flywheelTargetRpm));
+            telemetryMirror.addData("Flywheel speed", String.format("%.0f RPM",
+                    Math.abs(flywheel.getVelocity()) / FLYWHEEL_RPM_2_CLICKS_PER_SECOND_CONVERSION));
         }
 
         // Don't bind keys unless in teleop.
@@ -246,23 +261,27 @@ public class Shooter {
     }
 
     /**
-     * Sets the teleop flywheel power fraction, clipped to the range startFlywheel enforces.
-     * The Flywheel Calibration OpMode sets 1.0 to drive the closed loop at full power.
+     * Sets the teleop flywheel setpoint (motor-shaft RPM), clipped to the range startFlywheel
+     * enforces. The Flywheel Calibration OpMode sets the measured max RPM to validate the
+     * closed loop at full speed.
      */
-    public void setFlywheelPower(double power) {
-        this.flywheelPower = Range.clip(power, minFlywheelPower, maxFlywheelPower);
+    public void setFlywheelTargetRpm(double targetRpm) {
+        this.flywheelTargetRpm = Range.clip(targetRpm, MIN_FLYWHEEL_RPM, flywheelSpeedRpm);
     }
 
-    public void startFlywheel(TelemetryMirror telemetryMirror, double power) {
-        power = Range.clip(power, minFlywheelPower, maxFlywheelPower);  // com.qualcomm.robotcore.util.Range
-        telemetryMirror.addData(FLYWHEEL, power);
-        this.targetVelocity = power * flywheelSpeedRpm * FLYWHEEL_RPM_2_CLICKS_PER_SECOND_CONVERSION * SHOOTER_FLYWHEEL_DIRECTION;
+    public void startFlywheel(TelemetryMirror telemetryMirror, double targetRpm) {
+        targetRpm = Range.clip(targetRpm, MIN_FLYWHEEL_RPM, flywheelSpeedRpm);  // com.qualcomm.robotcore.util.Range
+        telemetryMirror.addData(FLYWHEEL, String.format("%.0f RPM", targetRpm));
+        this.targetVelocity = targetRpm * FLYWHEEL_RPM_2_CLICKS_PER_SECOND_CONVERSION * SHOOTER_FLYWHEEL_DIRECTION;
         telemetryMirror.addData("use_encoder",use_encoder);
         if (use_encoder) {
             telemetryMirror.addData("Target Velocity: ", targetVelocity);
             telemetryMirror.addData("Measured Velocity: ", flywheel.getVelocity());
             flywheel.setVelocity(targetVelocity);
         } else {
+            // Failsafe fallback: the setpoint expressed as the open-loop power fraction that
+            // reaches it at full battery (targetRpm / flywheelSpeedRpm).
+            double power = Range.clip(targetRpm / flywheelSpeedRpm, 0.0, 1.0);
             telemetryMirror.addData("Target Power: ", power);
             flywheel.setPower(power);
             telemetryMirror.addData("Measured Power: ", flywheel.getPower());
@@ -277,7 +296,7 @@ public class Shooter {
 
     public void reset(TelemetryMirror telemetryMirror) {
         telemetryMirror.addData(SUBSYSTEM_NAME, "reset");
-        fireServo.setPosition(FiringServo.fireDownPos);
+        fireServo.setPosition(fireDownPos);
     }
 
     private boolean TELEOP_MODE = true;

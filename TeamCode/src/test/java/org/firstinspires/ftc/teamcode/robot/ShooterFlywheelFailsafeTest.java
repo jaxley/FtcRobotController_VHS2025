@@ -62,7 +62,7 @@ public class ShooterFlywheelFailsafeTest {
     @BeforeEach
     public void setUp() throws Exception {
         motor = new FakeFlywheel();
-        shooter = new Shooter(motor, new FakeServo());
+        shooter = new Shooter(motor, new FakeServo(), RobotBase.RobotId.ALPHABOT);
         assertTrue(encoderInUse(), "test harness: shooter must start with encoder engaged");
     }
 
@@ -412,8 +412,8 @@ public class ShooterFlywheelFailsafeTest {
     }
 
     /** Runs the real public spool-up path: sets targetVelocity via production math (negative sign) and commands the motor. */
-    private void startFlywheelAtPower(double power) {
-        shooter.startFlywheel(new SilentMirror(), power);
+    private void startFlywheelAtRpm(double targetRpm) {
+        shooter.startFlywheel(new SilentMirror(), targetRpm);
     }
 
     // Healthy flywheel
@@ -425,7 +425,7 @@ public class ShooterFlywheelFailsafeTest {
         @Test
         @DisplayName("velocity matching a negative target never disengages the encoder")
         public void matchingVelocityNeverDisengagesEncoder() throws Exception {
-            startFlywheelAtPower(0.8);
+            startFlywheelAtRpm(3400);
             assertTrue(targetVelocity() < 0,
                     "production wiring (SHOOTER_FLYWHEEL_DIRECTION = -1) commands a negative target");
             motor.velocity = targetVelocity();
@@ -439,7 +439,7 @@ public class ShooterFlywheelFailsafeTest {
         @Test
         @DisplayName("slow spool-up inside the stall grace window does not trip")
         public void spoolUpWithinGraceDoesNotTrip() throws Exception {
-            startFlywheelAtPower(0.8); // target ~ -1648 tps
+            startFlywheelAtRpm(3400); // target ~ -1587 tps
             motor.velocity = -100;     // only ~6% of target, right sign: still spooling
 
             atMillis(STALL_MS - 1);
@@ -459,7 +459,7 @@ public class ShooterFlywheelFailsafeTest {
         @Test
         @DisplayName("negative command, positive velocity (reversed motor or encoder) trips after 300ms")
         public void negativeCommandPositiveVelocityTrips() throws Exception {
-            startFlywheelAtPower(0.8); // target ~ -1648 tps
+            startFlywheelAtRpm(3400); // target ~ -1587 tps
             motor.velocity = 1600;     // spinning hard, opposite of commanded: rail trap
 
             atMillis(WRONG_DIR_MS - 1);
@@ -487,7 +487,7 @@ public class ShooterFlywheelFailsafeTest {
         @Test
         @DisplayName("wrong sign but below the 50 tps noise floor is a stall, not a direction fault")
         public void wrongSignBelowNoiseFloorUsesStallTiming() throws Exception {
-            startFlywheelAtPower(0.8); // target ~ -1648 tps
+            startFlywheelAtRpm(3400); // target ~ -1587 tps
             motor.velocity = 40;       // wrong sign, but |40| < WRONG_DIR_TPS
 
             atMillis(WRONG_DIR_MS + 50);
@@ -532,7 +532,7 @@ public class ShooterFlywheelFailsafeTest {
         @Test
         @DisplayName("wrong direction AND stalled at once: the 300ms direction window wins")
         public void wrongDirAndStallTogetherUseDirectionTiming() throws Exception {
-            startFlywheelAtPower(0.8); // target ~ -1648 tps
+            startFlywheelAtRpm(3400); // target ~ -1587 tps
             motor.velocity = 300;      // wrong sign (>50) AND below 25% of target: both flags true
 
             atMillis(WRONG_DIR_MS + 50);
@@ -552,7 +552,7 @@ public class ShooterFlywheelFailsafeTest {
         @Test
         @DisplayName("dead motor (reads 0) trips after the 4s stall window, not before")
         public void deadMotorTripsAfterStallWindow() throws Exception {
-            startFlywheelAtPower(0.8); // target ~ -1648 tps
+            startFlywheelAtRpm(3400); // target ~ -1587 tps
             motor.velocity = 0;        // motor not moving at all
 
             atMillis(STALL_MS - 1);
@@ -567,7 +567,7 @@ public class ShooterFlywheelFailsafeTest {
         @Test
         @DisplayName("disconnected encoder (reads 0 regardless of motor) trips the same way")
         public void encoderDisconnectedTripsAfterStallWindow() throws Exception {
-            startFlywheelAtPower(1.0); // target ~ -2060 tps
+            startFlywheelAtRpm(4414); // target ~ -2060 tps
             motor.velocity = 0;        // encoder dead: reports zero even if the wheel spins
 
             atMillis(STALL_MS + 1);
@@ -646,7 +646,7 @@ public class ShooterFlywheelFailsafeTest {
         @Test
         @DisplayName("fault below the window, then healthy: the timer restarts from zero")
         public void faultBelowWindowThenHealthyResetsTimer() throws Exception {
-            startFlywheelAtPower(0.8);
+            startFlywheelAtRpm(3400);
 
             motor.velocity = 1600;
             atMillis(250);
@@ -670,7 +670,7 @@ public class ShooterFlywheelFailsafeTest {
         @Test
         @DisplayName("once tripped, the encoder stays disengaged even when velocity recovers")
         public void trippedEncoderStaysDisabledWhenVelocityRecovers() throws Exception {
-            startFlywheelAtPower(0.8);
+            startFlywheelAtRpm(3400);
             motor.velocity = 1600;
             atMillis(WRONG_DIR_MS + 1);
             failsafeLoop();
@@ -694,7 +694,7 @@ public class ShooterFlywheelFailsafeTest {
         @Test
         @DisplayName("after a trip, startFlywheel falls back to open-loop power, not setVelocity")
         public void tripFallsBackToOpenLoopPower() throws Exception {
-            startFlywheelAtPower(0.8);
+            startFlywheelAtRpm(3400);
             assertEquals(1, motor.setVelocityCount, "healthy spool-up commands velocity");
             assertEquals(0, motor.setPowerCount);
 
@@ -703,10 +703,11 @@ public class ShooterFlywheelFailsafeTest {
             failsafeLoop();
             assertFalse(encoderInUse());
 
-            startFlywheelAtPower(0.8);
+            startFlywheelAtRpm(3400);
             assertEquals(1, motor.setVelocityCount, "after the failsafe no new velocity command may be issued");
             assertEquals(1, motor.setPowerCount, "after the failsafe the motor must be driven by raw power");
-            assertEquals(0.8, motor.commandedPower, 1e-9);
+            // Failsafe fallback power = targetRpm / flywheelSpeedRpm (3400 / 4414).
+            assertEquals(3400.0 / 4414.0, motor.commandedPower, 1e-9);
         }
     }
 
@@ -719,7 +720,7 @@ public class ShooterFlywheelFailsafeTest {
         @Test
         @DisplayName("motor AND encoder both reversed reads healthy (the two reversals cancel)")
         public void motorAndEncoderBothReversedReadsHealthy() throws Exception {
-            startFlywheelAtPower(0.8);   // target ~ -1648 tps
+            startFlywheelAtRpm(3400);   // target ~ -1587 tps
             motor.velocity = targetVelocity();
             // A doubly-reversed setup reports the commanded sign: physically spinning
             // the wrong way, but indistinguishable from healthy to this failsafe.

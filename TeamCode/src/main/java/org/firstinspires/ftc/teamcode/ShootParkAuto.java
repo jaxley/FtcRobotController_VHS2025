@@ -23,7 +23,7 @@ public class ShootParkAuto extends PanelsOpMode {
     private Path pathToShoot;
     private Path pathToPark;
 
-    private static final double FLYWHEEL_POWER = 0.76;
+    private static final double FLYWHEEL_TARGET_RPM = 3355; // 0.76 x 4414, last season tuned power
     private static final double INTAKE_RUN_SECONDS = 6.0;
 
     private enum State { START, SHOOTING, PARKING, FINISHED }
@@ -88,7 +88,7 @@ public class ShootParkAuto extends PanelsOpMode {
                 if (!flywheelStarted) {
                     // Spool the flywheel BEFORE opening the passage: the preloaded ball
                     // must hit an already-spinning wheel, not one commanded this loop.
-                    shooter.startFlywheel(telemetryMirror, FLYWHEEL_POWER);
+                    shooter.startFlywheel(telemetryMirror, FLYWHEEL_TARGET_RPM);
                     flywheelStarted = true;
                 }
                 if (!shooter.readyToFire(telemetryMirror)) {
