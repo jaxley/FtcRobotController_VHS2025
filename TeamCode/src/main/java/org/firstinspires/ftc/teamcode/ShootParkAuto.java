@@ -23,8 +23,8 @@ public class ShootParkAuto extends PanelsOpMode {
     private Path pathToShoot;
     private Path pathToPark;
 
-    private static final double FLYWHEEL_TARGET_RPM = 3355; // last season's tuned setpoint
-    private static final double INTAKE_RUN_SECONDS = 6.0;
+    private static final double FLYWHEEL_TARGET_RPM = 3650;
+    private static final double INTAKE_RUN_SECONDS = 3.0; // Not Calibrated
 
     private enum State { START, SHOOTING, PARKING, FINISHED }
     private State state = State.START;
@@ -52,10 +52,10 @@ public class ShootParkAuto extends PanelsOpMode {
         intake = robotBase.getIntake();
 
         pathToShoot = path(
-                line(poses.get(Poses.NamedPose.UPPER_CORNER_START), poses.get(Poses.NamedPose.SHOOTING_UPPER_1))
-        ).tangent();
+                line(poses.get(Poses.NamedPose.UPPER_CORNER_START), poses.get(Poses.NamedPose.SHOOTING_LOWER_1))
+        ).linear(poses.get(Poses.NamedPose.UPPER_CORNER_START), poses.get(Poses.NamedPose.SHOOTING_LOWER_1));
         pathToPark = path(
-                line(poses.get(Poses.NamedPose.SHOOTING_UPPER_1), poses.get(Poses.NamedPose.PARK_UPPER))
+                curve(poses.get(Poses.NamedPose.SHOOTING_LOWER_1), poses.get(Poses.NamedPose.LOWER_CONTROL_POINT), poses.get(Poses.NamedPose.PARK_LOWER))
         ).tangent();
 
         super.init();

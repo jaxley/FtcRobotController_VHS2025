@@ -35,7 +35,7 @@ public class Shooter {
     // The flywheel setpoint, like a thermostat's target temperature: the closed loop in the
     // motor controller (setVelocity under RUN_USING_ENCODER) turns power up and down until
     // the measured speed reaches it. Motor-shaft RPM, so the ceiling is flywheelMaxRpm.
-    double flywheelTargetRpm = 3750;
+    double flywheelTargetRpm = 3550;
 
     private static final double MIN_FLYWHEEL_RPM = 1000;
     private static final double FLYWHEEL_RPM_STEP = 50;

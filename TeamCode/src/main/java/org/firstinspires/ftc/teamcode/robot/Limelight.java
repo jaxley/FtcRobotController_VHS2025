@@ -19,7 +19,7 @@ public class Limelight {
 
     private final Limelight3A limelight;
     private boolean initialized = false;
-    private boolean aimedAtGoal = false;
+    //private boolean aimedAtGoal = false;
     private final DButton targetingButton = new DButton();
     private final Gamepad trackingGamepad = new Gamepad();
 
