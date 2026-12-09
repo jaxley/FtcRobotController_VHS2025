@@ -62,6 +62,7 @@ public class SimpleShootingAuto extends PanelsOpMode {
         backRight.setDirection(DcMotorSimple.Direction.REVERSE);
         telemetryMirror.addData("Alliance", alliance);
         telemetryMirror.update();
+        super.init();
     }
 
     @Override
@@ -95,6 +96,10 @@ public class SimpleShootingAuto extends PanelsOpMode {
     @Override
     public void loop() {
         telemetryMirror.setTelemetry(telemetry);
+        // Update pose tracking FIRST: in IDLE mode this zeroes the drive motors, and
+        // the manual powers applied below are the loop's last write, so they win. This
+        // also feeds Drawing's trail via super.loop() with fresh poses.
+        follower.update();
         if (startTime == 0) {
             stopWatch.startTime();
             startTime = stopWatch.nanoseconds();
@@ -167,5 +172,6 @@ public class SimpleShootingAuto extends PanelsOpMode {
                 break;
         }
         telemetryMirror.update();
+        super.loop();
     }
 }
