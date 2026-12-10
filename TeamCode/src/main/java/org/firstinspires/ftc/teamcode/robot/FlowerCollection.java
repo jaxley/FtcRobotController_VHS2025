@@ -45,14 +45,10 @@ public class FlowerCollection {
         telemetryMirror.addData("collectServo", collectServo.getPosition());
         telemetryMirror.addData("servoReady", "ready");
         if (collectButton.pressed() && !servoDown) {
-            collectServo.setPosition(collectDownPos);
-            collectServo2.setPosition(collectUpPos);
-            servoDown = true;
+            down();
             telemetryMirror.addData("servoDown", "true");
         } else if (collectButton.pressed() && servoDown){
-            collectServo.setPosition(collectUpPos);
-            collectServo2.setPosition(collectDownPos);
-            servoDown = false;
+            up();
             telemetryMirror.addData("servoDown", "false");
         }
 
@@ -80,6 +76,22 @@ public class FlowerCollection {
             collectDownPos = collectDownPos +0.05;
             telemetryMirror.addData("collectServo",collectServo.getPosition());*/
         }
+
+    public void up() {
+        collectServo.setPosition(collectUpPos);
+        collectServo2.setPosition(collectDownPos);
+        servoDown = false;
+    }
+
+    public void down() {
+        collectServo.setPosition(collectDownPos);
+        collectServo2.setPosition(collectUpPos);
+        servoDown = true;
+    }
+
+    public  CollecterState state() {
+        return servoDown ? CollecterState.DOWN : CollecterState.UP;
+    }
 
     public void stop(TelemetryMirror telemetry) {
 }
