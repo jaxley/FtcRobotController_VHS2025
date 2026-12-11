@@ -33,7 +33,7 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
     private Path pathToShoot;
     boolean running = false;
 
-    private static final double FLYWHEEL_TARGET_RPM = 3750;
+    private static final double FLYWHEEL_TARGET_RPM = 3850;
     private static final double INTAKE_RUN_SECONDS = 3.0; // Not Calibrated
     private boolean intakeStarted;
     private boolean doneShooting;
@@ -164,7 +164,7 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
                     stateTimer.reset();
                     intakeStarted = true;
                 } else {
-                    if (stateTimer.seconds() >= INTAKE_RUN_SECONDS) {
+                    if (stateTimer.seconds() >= INTAKE_RUN_SECONDS * 2) {
                         intake.stop(telemetryMirror);
                         state = State.SHOOTING2;
                         started = false;
@@ -211,6 +211,13 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
                             passageOpened = true;
                             doneShooting = true;
                         }
+
+                        intake.loadBallToShooter(telemetryMirror);
+                        if (stateTimer.seconds() >= INTAKE_RUN_SECONDS) {
+                            intake.stop(telemetryMirror);
+                            shooter.reset(telemetryMirror);
+                        }
+
                     } else {
                         state = State.PARKING;
                     }

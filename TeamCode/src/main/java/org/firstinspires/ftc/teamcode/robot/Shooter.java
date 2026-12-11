@@ -35,7 +35,7 @@ public class Shooter {
     // The flywheel setpoint, like a thermostat's target temperature: the closed loop in the
     // motor controller (setVelocity under RUN_USING_ENCODER) turns power up and down until
     // the measured speed reaches it. Motor-shaft RPM, so the ceiling is flywheelMaxRpm.
-    double flywheelTargetRpm = 3550;
+    double flywheelTargetRpm = 3850;
 
     private static final double MIN_FLYWHEEL_RPM = 1000;
     private static final double FLYWHEEL_RPM_STEP = 50;
@@ -158,10 +158,10 @@ public class Shooter {
         defaultPidCoefficients = flywheel.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER);
     }
     public static class PID {
-        static double P = 22;
-        static double I = 3;
+        static double P = 15;
+        static double I = 0;
         static double D = 0;
-        static double F = 0;
+        static double F = 14.7;
     }
 
     private void logMotorAttributes(DcMotorEx flywheel, TelemetryMirror telemetryMirror)
