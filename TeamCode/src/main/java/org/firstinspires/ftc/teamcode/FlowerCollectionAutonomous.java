@@ -33,7 +33,7 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
     private Path pathToShoot;
     boolean running = false;
 
-    private static final double FLYWHEEL_TARGET_RPM = 3850;
+    private static final double FLYWHEEL_TARGET_RPM = 3825;
     private static final double INTAKE_RUN_SECONDS = 3.0; // Not Calibrated
     private boolean intakeStarted;
     private boolean doneShooting;
@@ -74,14 +74,14 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
 
         // Set interpolation using .constant() inside the path instantiation
         pathToFlower = path(
-                line(poses.get(Poses.NamedPose.SHOOTING_LOWER_1), poses.get(Poses.NamedPose.LOWER_FLOWER))
+                curve(poses.get(Poses.NamedPose.SHOOTING_LOWER_1), poses.get(Poses.NamedPose.LOWSHOOT_LOWFLWER_CTRL), poses.get(Poses.NamedPose.LOWER_FLOWER))
         ).linear(poses.get(Poses.NamedPose.SHOOTING_LOWER_1), poses.get(Poses.NamedPose.LOWER_FLOWER));
         pathToShoot = path(
                 line(poses.get(Poses.NamedPose.LOWER_FLOWER), poses.get(Poses.NamedPose.SHOOTING_LOWER_1))
         ).linear(poses.get(Poses.NamedPose.LOWER_FLOWER), poses.get(Poses.NamedPose.SHOOTING_LOWER_1));
         pathToPark = path(
                 curve(poses.get(Poses.NamedPose.SHOOTING_LOWER_1), poses.get(Poses.NamedPose.LOWER_CONTROL_POINT), poses.get(Poses.NamedPose.PARK_LOWER))
-        ).tangent();
+        ).linear(poses.get(Poses.NamedPose.SHOOTING_LOWER_1), poses.get(Poses.NamedPose.PARK_LOWER));
 
         super.init();
     }
@@ -165,7 +165,6 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
                     intakeStarted = true;
                 } else {
                     if (stateTimer.seconds() >= INTAKE_RUN_SECONDS * 2) {
-                        intake.stop(telemetryMirror);
                         state = State.SHOOTING2;
                         started = false;
                     }
@@ -182,43 +181,45 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
                 }
                 // Raise servo
                 if (flowerCollection.state() != CollecterState.UP && follower.parametricCompletion() >= 0.25) {
+                    intake.stop(telemetryMirror);
                     flowerCollection.up();
                 }
+
                 // Shoot
                 if (follower.atParametricEnd()) {
 
-                    if (!doneShooting) {
+                    // Same flow as the SHOOTING state: fire once (passageOpened guards
+                    // re-fire), keep feeding until the window elapses, then park.
+                    // doneShooting is only a marker that fire() has been commanded -
+                    // gating the timer transition on it parks before feeding (the old
+                    // else-branch bug) and never parking at all once removed.
+                    shooter.run(null, telemetryMirror);
 
-                        shooter.run(null, telemetryMirror);
+                    follower.hold(follower.pose());
 
-                        follower.hold(follower.pose());
+                    if (!flywheelStarted) {
+                        shooter.startFlywheel(telemetryMirror, FLYWHEEL_TARGET_RPM);
+                        flywheelStarted = true;
+                    }
+                    if (!shooter.readyToFire(telemetryMirror)) {
+                        // Flywheel still spooling; do not open the passage or feed yet.
+                        break;
+                    }
 
-                        if (!flywheelStarted) {
-                            shooter.startFlywheel(telemetryMirror, FLYWHEEL_TARGET_RPM);
-                            flywheelStarted = true;
-                        }
-                        if (!shooter.readyToFire(telemetryMirror)) {
-                            // Flywheel still spooling; do not open the passage or feed yet.
-                            break;
-                        }
+                    if (!passageOpened) {
+                        // Open the fire passage and start the feed window. The servo stays
+                        // open while the intake pushes balls up into the shooter; it closes
+                        // on shooter.reset() at the PARKING transition.
+                        shooter.fire(telemetryMirror);
+                        stateTimer.reset();
+                        passageOpened = true;
+                        doneShooting = true;
+                    }
 
-                        if (!passageOpened) {
-                            // Open the fire passage and start the feed window. The servo stays
-                            // open while the intake pushes balls up into the shooter; it closes
-                            // on shooter.reset() at the PARKING transition.
-                            shooter.fire(telemetryMirror);
-                            stateTimer.reset();
-                            passageOpened = true;
-                            doneShooting = true;
-                        }
-
-                        intake.loadBallToShooter(telemetryMirror);
-                        if (stateTimer.seconds() >= INTAKE_RUN_SECONDS) {
-                            intake.stop(telemetryMirror);
-                            shooter.reset(telemetryMirror);
-                        }
-
-                    } else {
+                    intake.loadBallToShooter(telemetryMirror);
+                    if (stateTimer.seconds() >= INTAKE_RUN_SECONDS) {
+                        intake.stop(telemetryMirror);
+                        shooter.reset(telemetryMirror);
                         state = State.PARKING;
                     }
                 }

@@ -27,15 +27,16 @@ public class Poses {
         // Define your baseline Blue Alliance coordinates here.
         // The factory automatically handles point-reflection for the Red Alliance!
         posesByName = new EnumMap<>(Map.ofEntries(
-                Map.entry(NamedPose.SHOOTING_LOWER_1, p.of(59, 9, Math.toRadians(90))),
+                Map.entry(NamedPose.SHOOTING_LOWER_1, p.of(55.5, 9, Math.toRadians(90))),
                 Map.entry(NamedPose.SHOOTING_UPPER_1, p.of(58, 126.5, Math.toRadians(270))),
-                Map.entry(NamedPose.PARK_LOWER, p.of(10.5, 91, Math.toRadians(0))),
-                Map.entry(NamedPose.PARK_UPPER, p.of(10, 118, Math.toRadians(0))),
+                Map.entry(NamedPose.PARK_LOWER, p.of(13, 91, Math.toRadians(0))),
+                Map.entry(NamedPose.PARK_UPPER, p.of(13, 118, Math.toRadians(0))),
                 Map.entry(NamedPose.UPPER_FLOWER, p.of(47, 127, Math.toRadians(90))),
-                Map.entry(NamedPose.LOWER_FLOWER, p.of(15, 47, Math.toRadians(180))),
+                Map.entry(NamedPose.LOWER_FLOWER, p.of(12.5, 47, Math.toRadians(180))),
                 Map.entry(NamedPose.UPPER_CORNER_START, p.of(59, 133, Math.toRadians(270))),
                 Map.entry(NamedPose.LOWER_WALL_START, p.of(57, 8, Math.toRadians(90))),
-                Map.entry(NamedPose.LOWER_CONTROL_POINT, p.of(27,34,Math.toRadians(45)))
+                Map.entry(NamedPose.LOWER_CONTROL_POINT, p.of(27,34,Math.toRadians(45))),
+                Map.entry(NamedPose.LOWSHOOT_LOWFLWER_CTRL, p.of(52.21, 35.85, Math.toRadians(135)))
                 ));
 
     }
@@ -70,6 +71,7 @@ public class Poses {
         LOWER_FLOWER,
         UPPER_CORNER_START,
         LOWER_WALL_START,
-        LOWER_CONTROL_POINT
+        LOWER_CONTROL_POINT,
+        LOWSHOOT_LOWFLWER_CTRL
     }
 }

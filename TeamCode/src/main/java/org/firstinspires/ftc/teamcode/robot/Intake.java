@@ -8,14 +8,19 @@ import org.firstinspires.ftc.teamcode.utils.TelemetryMirror;
 public class Intake {
     private final DcMotor motor;
     private final DcMotor intakeAssistant;
+    // Feed-rate modifier: slower feed while the flywheel is up so balls don't overrun it.
+    static final double ASSIST_RUNNING_FLYWHEEL = 0.55;
+    static final double ASSIST_FLYWHEEL_OFF = 0.85;
+    private final Shooter shooter;
     private boolean intakeRunning = false;
     final double intakeFwdPower = -1.0;
     final double intakeRevPower = 0.2;
     final double triggerDZ = 0.25;
 
-    public Intake(DcMotor intakeBase, DcMotor intakeAssistant) {
+    public Intake(DcMotor intakeBase, DcMotor intakeAssistant, Shooter shooter) {
         this.motor = intakeBase;
         this.intakeAssistant = intakeAssistant;
+        this.shooter = shooter;
     }
 
 
@@ -41,7 +46,8 @@ public class Intake {
     }
 
     public void loadBallToShooter(TelemetryMirror telemetryMirror) {
-        intakeAssistant.setPower(-intakeFwdPower * 0.85);
+        double assistModifier = shooter.isFlywheelRunning() ? ASSIST_RUNNING_FLYWHEEL : ASSIST_FLYWHEEL_OFF;
+        intakeAssistant.setPower(-intakeFwdPower * assistModifier);
         motor.setPower(intakeFwdPower);
     }
 

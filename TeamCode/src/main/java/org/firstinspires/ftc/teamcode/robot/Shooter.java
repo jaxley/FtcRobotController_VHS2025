@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.robot;
 
+import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.robotcore.util.Range;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
@@ -14,6 +15,7 @@ import org.firstinspires.ftc.teamcode.utils.TelemetryMirror;
 
 import java.lang.Math;
 
+@Configurable
 public class Shooter {
     public static final String STOPPED = "stopped";
     public static final String FIRING = "firing";
@@ -35,7 +37,7 @@ public class Shooter {
     // The flywheel setpoint, like a thermostat's target temperature: the closed loop in the
     // motor controller (setVelocity under RUN_USING_ENCODER) turns power up and down until
     // the measured speed reaches it. Motor-shaft RPM, so the ceiling is flywheelMaxRpm.
-    double flywheelTargetRpm = 3850;
+    double flywheelTargetRpm = 3800;
 
     private static final double MIN_FLYWHEEL_RPM = 1000;
     private static final double FLYWHEEL_RPM_STEP = 50;
@@ -50,19 +52,16 @@ public class Shooter {
     // parks it closed (fireDownPos). Alpha values verified on the robot 2026-11-14 via
     // the servo-bench test. Beta uses last year's positions - NOT yet bench-verified with
     // the current servo direction wiring; check "will not hold fire" on first run.
-    private static final double ALPHA_FIRE_POS = 0.15;
-    private static final double ALPHA_PARTWAY_POS = 0;
-    private static final double ALPHA_REST_POS = 0.45;
-    private static final double ALPHA_MID_POS = 0.25;
+    public static double ALPHA_FIRE_POS = 0.20;
+    public static double ALPHA_REST_POS = 0.45;
+    public static double ALPHA_MID_POS = 0.3;
     private static final double BETA_FIRE_POS = 0.35;
-    private static final double BETA_PARTWAY_POS = 0.35;
     private static final double BETA_REST_POS = 0.15;
-    private static final double BETA_MID_POS = 0.25;
+    private static final double BETA_MID_POS = 0.2;
 
-    final double fireUpPos;    // commanded by fire()
-    final double firePartwayPos;
-    final double fireDownPos;  // commanded by reset()
-    final double fireMidPos; // commanded by calculateServoSinPosition()
+    public static double fireUpPos;    // commanded by fire()
+    public static double fireDownPos;  // commanded by reset()
+    public static double fireMidPos; // commanded by calculateServoSinPosition()
 
     // Fire-servo state: fire() opens the passage and the servo oscillates between
     // fireUpPos and fireMidPos until reset() is told to close it, which stops the
@@ -76,17 +75,18 @@ public class Shooter {
     private final ElapsedTime oscTimer = new ElapsedTime();
 
     final double firePeriodMs = 100; // ms
-    final double firePauseMs = 200;
     private final ElapsedTime fireTimer = new ElapsedTime();
     double fireTime = 0;
     private static final double LOOP_LAG_WARN_MS = 100; // loop slower than this can swallow brief fire presses
     private final ElapsedTime loopTimer = new ElapsedTime();
     private static ElapsedTime stopWatch = new ElapsedTime();
-    private static ElapsedTime firePause = new ElapsedTime();
-
     final double triggerDZ = 0.25;
     //control vars
     boolean flywheelRunning = false;
+    // True between startFlywheel() and stopFlywheel()/killFlywheel() in ANY mode:
+    // teleop's flywheelRunning flag is only set inside the TELEOP_MODE gate, so autos
+    // need this commanded-state signal instead.
+    private boolean flywheelCommanded = false;
 
     DButton fireButton = new DButton();
 
@@ -108,7 +108,6 @@ public class Shooter {
         this.flywheelMaxRpm = 6000;
         boolean beta = robotId == RobotBase.RobotId.BETABOT;
         this.fireUpPos = beta ? BETA_FIRE_POS : ALPHA_FIRE_POS;      // UNKNOWN falls to Alpha: safe default
-        this.firePartwayPos = beta ? BETA_PARTWAY_POS : ALPHA_PARTWAY_POS;
         this.fireDownPos = beta ? BETA_REST_POS : ALPHA_REST_POS;
         this.fireMidPos = beta ? BETA_MID_POS : ALPHA_MID_POS;
         // Keep the config-default direction (FORWARD): verified on AlphaBot
@@ -121,6 +120,7 @@ public class Shooter {
         // rail-locked loop — target 0 vs measured -2060 still commands 100% power.
         flywheel.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         flywheel.setPower(0);  // ZeroPowerBehavior.BRAKE gives active braking
+        flywheelCommanded = false;
         flywheelFaulted = true;
         tm.addData("FLYWHEEL FAULT", reason);
     }
@@ -157,8 +157,10 @@ public class Shooter {
                 (TELEOP_MODE ? "TeleOp Mode" : "Auto Mode"));
         defaultPidCoefficients = flywheel.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER);
     }
+
+    @Configurable
     public static class PID {
-        static double P = 15;
+        static double P = 7.5;
         static double I = 0;
         static double D = 0;
         static double F = 14.7;
@@ -277,6 +279,12 @@ public class Shooter {
         telemetryMirror.addData(FLYWHEEL, STOPPED);
         //flywheel.setVelocity(0);
         flywheel.setPower(0);
+        flywheelCommanded = false;
+    }
+
+    /** True while the flywheel has been commanded to run (any mode, until stopped or killed). */
+    public boolean isFlywheelRunning() {
+        return flywheelCommanded;
     }
 
     /**
@@ -305,6 +313,7 @@ public class Shooter {
             flywheel.setPower(power);
             telemetryMirror.addData("Measured Power: ", flywheel.getPower());
         }
+        flywheelCommanded = true;
     }
 
     public double calculateServoSinPosition(ElapsedTime time) {
