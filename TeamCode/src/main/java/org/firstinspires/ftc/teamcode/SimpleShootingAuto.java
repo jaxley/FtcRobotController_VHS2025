@@ -1,6 +1,5 @@
 package org.firstinspires.ftc.teamcode;
 
-import static org.firstinspires.ftc.teamcode.AutonomousOpMode.FLYWHEEL_TARGET_RPM;
 
 import com.bylazar.panels.Panels;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -69,7 +68,7 @@ public class SimpleShootingAuto extends PanelsOpMode {
         shooter.run(null, telemetryMirror);
 
         shooter.fire(telemetryMirror);
-        shooter.startFlywheel(telemetryMirror, FLYWHEEL_TARGET_RPM);
+        shooter.startFlywheel(telemetryMirror);
     }
 
     @Override

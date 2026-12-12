@@ -120,7 +120,7 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
                 follower.hold(follower.pose());
 
                 if (!flywheelStarted) {
-                    shooter.startFlywheel(telemetryMirror, FLYWHEEL_TARGET_RPM);
+                    shooter.startFlywheel(telemetryMirror);
                     flywheelStarted = true;
                 }
                 if (!shooter.readyToFire(telemetryMirror)) {
