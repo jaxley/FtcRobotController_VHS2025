@@ -33,7 +33,7 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
     private Path pathToShoot;
     boolean running = false;
 
-    private static final double FLYWHEEL_TARGET_RPM = 3825;
+    private static final double FLYWHEEL_TARGET_RPM = 3750;
     private static final double INTAKE_RUN_SECONDS = 3.0; // Not Calibrated
     private boolean intakeStarted;
     private boolean doneShooting;
@@ -104,6 +104,7 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
         // Drive is Follower-owned in auto; zero it directly.
         RobotBaseAutonomous.reset();
         stopDriveMotors();
+        OpModeStorage.teleOpStartPose = follower.pose();
     }
 
     @Override
@@ -237,8 +238,7 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
                 break;
 
             case FINISHED:
-                shooter.stopFlywheel(telemetryMirror);
-                intake.stop(telemetryMirror);
+                stop();
                 break;
         }
 

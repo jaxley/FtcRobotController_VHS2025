@@ -5,6 +5,7 @@ import com.pedropathing.math.Pose; // FIX: Correct Pedro 3 package path
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.Gamepad;
 
+import org.firstinspires.ftc.teamcode.OpModeStorage;
 import org.firstinspires.ftc.teamcode.utils.DButton;
 import org.firstinspires.ftc.teamcode.utils.TelemetryMirror;
 
@@ -52,7 +53,7 @@ public class PedroPathingMecanumDrive implements IMecanumDrive {
     public void init(TelemetryMirror telemetryMirror, Pose startingPose) {
         if (startingPose != null) {
             // FIX: Uses standard Pedro 3 positioning method
-            follower.setPose(startingPose);
+            follower.setPose(OpModeStorage.teleOpStartPose);
         }
         this.initialized = true;
         telemetryMirror.addData(SUBSYSTEM_NAME, "Initialized");
