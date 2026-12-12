@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.robot;
 
+import com.pedropathing.follower.Follower;
+import com.pedropathing.math.Pose;
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
@@ -7,6 +9,7 @@ import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.util.RobotLog;
 
+import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import org.firstinspires.ftc.teamcode.utils.DButton;
 import org.firstinspires.ftc.teamcode.utils.TelemetryMirror;
 
@@ -23,13 +26,15 @@ public class Limelight {
     final double SEARCH_ROTATION_SPEED = 0.32;
 
     private final Limelight3A limelight;
+    private final Follower follower;
     private boolean initialized = false;
     //private boolean aimedAtGoal = false;
     private final DButton targetingButton = new DButton();
     private final Gamepad trackingGamepad = new Gamepad();
 
-    public Limelight(HardwareMap hardwareMap) {
+    public Limelight(HardwareMap hardwareMap, Follower follower) {
         this.limelight = hardwareMap.get(Limelight3A.class, RobotConstants.Camera.LIMELIGHT);
+        this.follower = follower;
     }
 
     public void run(Gamepad gamepad, TelemetryMirror telemetryMirror) {
@@ -92,7 +97,23 @@ public class Limelight {
             return Optional.empty();
         }
 
-        return Optional.of(aprilTagsSeen >= 4);
+        return Optional.of(aprilTagsSeen >= 3);
+    }
+
+    public Pose getPositionFromTags() {
+        LLResult result = limelight.getLatestResult();
+        double x = 0, y = 0, heading = 0;
+
+        if (result != null && result.isValid()) {
+            Pose3D botpose = result.getBotpose();
+            if (botpose != null) {
+                x = botpose.getPosition().x;
+                y = botpose.getPosition().y;
+                heading = botpose.getOrientation().getYaw();
+            }
+        }
+
+        return new Pose(x, y, Math.toRadians(heading));
     }
 
     private void calculateTargetingVectors(TelemetryMirror telemetryMirror) {

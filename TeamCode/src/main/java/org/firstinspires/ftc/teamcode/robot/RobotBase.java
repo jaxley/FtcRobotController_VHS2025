@@ -108,7 +108,7 @@ public class RobotBase {
         flowerCollection = new FlowerCollection(hardwareMap.get(Servo.class, RobotConstants.Motor.COLLECT_SERVO),
                 hardwareMap.get(Servo.class, RobotConstants.Motor.COLLECT_SERVO_2));
 
-        this.limelight = new Limelight(hardwareMap);
+        this.limelight = new Limelight(hardwareMap, follower);
     }
 
     protected RobotBase(HardwareMap hardwareMap) {

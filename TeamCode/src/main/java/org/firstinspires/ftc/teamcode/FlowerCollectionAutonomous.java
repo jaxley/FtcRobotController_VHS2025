@@ -4,8 +4,10 @@ import static com.pedropathing.api.Paths.curve;
 import static com.pedropathing.api.Paths.line;
 import static com.pedropathing.api.Paths.path;
 
+import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.util.ElapsedTime;
+import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.robot.CollecterState;
@@ -17,6 +19,7 @@ import org.firstinspires.ftc.teamcode.robot.RobotBaseAutonomous;
 import org.firstinspires.ftc.teamcode.robot.Shooter;
 import org.firstinspires.ftc.teamcode.utils.TelemetryMirror;
 
+import java.util.Optional;
 import java.util.function.Supplier;
 
 @SuppressWarnings({"unused"})
@@ -41,7 +44,7 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
     private boolean intakeStarted;
     private boolean doneShooting;
 
-    private enum State { SHOOTING, FLOWER, SHOOTING2, PARKING, FINISHED }
+    private enum State { INITIALIZING, SHOOTING, FLOWER, SHOOTING2, PARKING, FINISHED }
     private FlowerCollectionAutonomous.State state = FlowerCollectionAutonomous.State.SHOOTING;
 
     private final ElapsedTime stateTimer = new ElapsedTime();
@@ -50,7 +53,7 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
     private boolean pathToParkStarted = false;
     private boolean collectDown = false;
     private boolean started = false;
-    private boolean startingSideTipped = false;
+    private Optional<Boolean> startingSideUntipped = Optional.empty();
 
     protected FlowerCollectionAutonomous() {
         // Required for reflection
@@ -60,22 +63,51 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
         this.alliance = alliance;
     }
 
+    Pose checkLimelightPose() {
+        Pose limelightPose = limelight.getPositionFromTags();
+        // separate limelight results into x, y, and heading
+        double lx = limelightPose.x();
+        double ly = limelightPose.y();
+        double lHeading = limelightPose.heading();
+
+        Pose autoStartPose = poses.get(Poses.NamedPose.LOWER_WALL_START);
+        // separate starting pose into x, y, and heading
+        double sx = autoStartPose.x();
+        double sy = autoStartPose.y();
+        double sHeading = autoStartPose.heading();
+
+        // if limelight results are off by 10 in any value,
+        // discard limelight results and default to using the starting pose
+        boolean rejected = Math.abs(sx - lx) >= 10 || Math.abs(sy - ly) >= 10 || Math.abs(Math.toDegrees(sHeading) - Math.toDegrees(lHeading)) >= 10;
+        telemetryMirror.addData("Limelight raw pose", limelightPose);
+        telemetryMirror.addData("Limelight pose used", rejected ? "start pose (rejected)" : "limelight pose (accepted)");
+        RobotLog.ii("FlowerAuto", "checkLimelightPose: limelight=(%.2f, %.2f, %.1f deg) start=(%.2f, %.2f, %.1f deg) -> %s",
+                lx, ly, Math.toDegrees(lHeading), sx, sy, Math.toDegrees(sHeading),
+                rejected ? "start pose" : "limelight pose");
+        if (rejected) {
+            return autoStartPose;
+        } else {
+            return limelightPose;
+        }
+    }
+
     @Override
     public void init() {
         poses = new Poses(alliance);
         follower = Constants.create(hardwareMap);
 
-        // Correctly sets up localizer starting position
-        follower.setPose(poses.get(Poses.NamedPose.LOWER_WALL_START));
-        follower.update();
-
         telemetryMirror = new TelemetryMirror(telemetry, USE_PANELS);
 
         robotBase = RobotBaseAutonomous.getInstance(hardwareMap, telemetryMirror);
+        telemetryMirror.addData("RobotId", RobotBaseAutonomous.robotId(hardwareMap));
         shooter = robotBase.getShooter().withAutonomousMode(telemetryMirror);
         intake = robotBase.getIntake();
         limelight = robotBase.getLimelight();
         flowerCollection = robotBase.getFlowerCollection();
+
+        // Correctly sets up localizer starting position
+        follower.setPose(checkLimelightPose());
+        follower.update();
 
         // Set interpolation using .constant() inside the path instantiation
         pathToFlower = path(
@@ -121,6 +153,16 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
         telemetryMirror.update();
 
         switch (state) {
+            case INITIALIZING:
+                if (follower.pose() != poses.get(Poses.NamedPose.LOWER_WALL_START)) {
+                    follower.follow(path(
+                            line(follower.pose(), poses.get(Poses.NamedPose.LOWER_WALL_START)
+                            ).linear(follower.pose(), poses.get(Poses.NamedPose.LOWER_WALL_START))
+                    ));
+                } else {
+                    state = State.SHOOTING;
+                }
+                break;
             case SHOOTING:
                 shooter.run(null, telemetryMirror);
                 if (follower.isBusy()) {
@@ -150,8 +192,14 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
                 if (stateTimer.seconds() >= INTAKE_RUN_SECONDS) {
                     intake.stop(telemetryMirror);
                     shooter.reset(telemetryMirror);
-                    startingSideTipped = !limelight.isLookingAtUntiltedGoal().orElse(true);
-                    state = FlowerCollectionAutonomous.State.FLOWER;
+                    startingSideUntipped = limelight.isLookingAtUntiltedGoal();
+                    int apriltagsSpotted = limelight.numApriltagsSpotted();
+                    telemetryMirror.addData("AprilTags spotted", apriltagsSpotted);
+                    telemetryMirror.addData("Goal untipped", startingSideUntipped.map(Object::toString).orElse("unknown"));
+                    RobotLog.ii("FlowerAuto", "Tip check: apriltags=%d untipped=%s",
+                            apriltagsSpotted,
+                            startingSideUntipped.map(Object::toString).orElse("unknown"));
+                    state = State.FLOWER;
                     flywheelStarted = false;
                     passageOpened = false;
                 }
@@ -175,7 +223,11 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
                     intakeStarted = true;
                 } else {
                     if (stateTimer.seconds() >= INTAKE_RUN_SECONDS * 2) {
-                        state = State.SHOOTING2;
+                        if (startingSideUntipped.isPresent()) {
+                            state = State.SHOOTING2;
+                        } else {
+                            state = State.SHOOTING2; // TODO: switch back to parking after 1st match and debug the limelight.numAprilTagsSpotted() function
+                        }
                         started = false;
                     }
                 }
@@ -185,10 +237,10 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
             case SHOOTING2:
                 // Follow path to shooter.
                 if (!started) {
-                    if (startingSideTipped) {
-                        follower.follow(pathToUpperShoot);
-                    } else {
+                    if (startingSideUntipped.isPresent() && startingSideUntipped.get()) {
                         follower.follow(pathToLowerShoot);
+                    } else {
+                        follower.follow(pathToLowerShoot); // TODO: see todo on line 216
                     }
 
                     started = true;

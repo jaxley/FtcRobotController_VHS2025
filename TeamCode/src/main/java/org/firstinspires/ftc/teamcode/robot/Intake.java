@@ -10,7 +10,7 @@ public class Intake {
     private final DcMotor intakeAssistant;
     // Feed-rate modifier: slower feed while the flywheel is up so balls don't overrun it.
     static final double ASSIST_RUNNING_FLYWHEEL = 0.55;
-    static final double ASSIST_FLYWHEEL_OFF = 0.85;
+    static final double ASSIST_FLYWHEEL_NOT_RUNNING = 0.85;
     private final Shooter shooter;
     private boolean intakeRunning = false;
     final double intakeFwdPower = -1.0;
@@ -46,7 +46,7 @@ public class Intake {
     }
 
     public void loadBallToShooter(TelemetryMirror telemetryMirror) {
-        double assistModifier = shooter.isFlywheelRunning() ? ASSIST_RUNNING_FLYWHEEL : ASSIST_FLYWHEEL_OFF;
+        double assistModifier = shooter.isFlywheelRunning() && shooter.readyToFire(telemetryMirror) ? ASSIST_RUNNING_FLYWHEEL : ASSIST_FLYWHEEL_NOT_RUNNING;
         intakeAssistant.setPower(-intakeFwdPower * assistModifier);
         motor.setPower(intakeFwdPower);
     }
