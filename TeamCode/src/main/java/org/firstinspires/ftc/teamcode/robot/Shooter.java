@@ -160,10 +160,10 @@ public class Shooter {
 
     @Configurable
     public static class PID {
-        static double P = 7.5;
+        static double P = 6;
         static double I = 0;
         static double D = 0;
-        static double F = 14.7;
+        static double F = 14.48;
     }
 
     private void logMotorAttributes(DcMotorEx flywheel, TelemetryMirror telemetryMirror)
@@ -294,6 +294,10 @@ public class Shooter {
      */
     public void setFlywheelTargetRpm(double targetRpm) {
         this.flywheelTargetRpm = Range.clip(targetRpm, MIN_FLYWHEEL_RPM, flywheelMaxRpm);
+    }
+
+    public void startFlywheel(TelemetryMirror telemetryMirror) {
+        startFlywheel(telemetryMirror, flywheelTargetRpm);
     }
 
     public void startFlywheel(TelemetryMirror telemetryMirror, double targetRpm) {
