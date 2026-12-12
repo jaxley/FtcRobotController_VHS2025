@@ -117,6 +117,7 @@ public class RobotBase {
 
     public Shooter getShooter() { return shooter; }
     public Intake getIntake() { return intake; }
+    public Limelight getLimelight() { return limelight; }
     public FlowerCollection getFlowerCollection() { return flowerCollection; }
     public IMecanumDrive getMecanumDrive() { return mecanumDrive; }
     public Follower getFollower() { return follower; }

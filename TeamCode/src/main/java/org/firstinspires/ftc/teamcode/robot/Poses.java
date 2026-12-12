@@ -36,7 +36,8 @@ public class Poses {
                 Map.entry(NamedPose.UPPER_CORNER_START, p.of(59, 133, Math.toRadians(270))),
                 Map.entry(NamedPose.LOWER_WALL_START, p.of(57, 8, Math.toRadians(90))),
                 Map.entry(NamedPose.LOWER_CONTROL_POINT, p.of(27,34,Math.toRadians(45))),
-                Map.entry(NamedPose.LOWSHOOT_LOWFLWER_CTRL, p.of(52.21, 35.85, Math.toRadians(135)))
+                Map.entry(NamedPose.LOWSHOOT_LOWFLWER_CTRL, p.of(52.21, 35.85, Math.toRadians(135))),
+                Map.entry(NamedPose.LOWFLWRTOUPRSHOOTCTRL, p.of(18.28, 112.68, Math.toRadians(225)))
                 ));
 
     }
@@ -72,6 +73,7 @@ public class Poses {
         UPPER_CORNER_START,
         LOWER_WALL_START,
         LOWER_CONTROL_POINT,
-        LOWSHOOT_LOWFLWER_CTRL
+        LOWSHOOT_LOWFLWER_CTRL,
+        LOWFLWRTOUPRSHOOTCTRL
     }
 }

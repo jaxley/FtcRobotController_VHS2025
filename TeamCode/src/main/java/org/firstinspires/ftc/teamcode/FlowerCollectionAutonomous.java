@@ -5,32 +5,35 @@ import static com.pedropathing.api.Paths.line;
 import static com.pedropathing.api.Paths.path;
 
 import com.pedropathing.paths.Path;
-import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.robot.CollecterState;
 import org.firstinspires.ftc.teamcode.robot.FlowerCollection;
 import org.firstinspires.ftc.teamcode.robot.Intake;
+import org.firstinspires.ftc.teamcode.robot.Limelight;
 import org.firstinspires.ftc.teamcode.robot.Poses;
 import org.firstinspires.ftc.teamcode.robot.RobotBaseAutonomous;
 import org.firstinspires.ftc.teamcode.robot.Shooter;
 import org.firstinspires.ftc.teamcode.utils.TelemetryMirror;
+
+import java.util.function.Supplier;
 
 @SuppressWarnings({"unused"})
 public class FlowerCollectionAutonomous extends PanelsOpMode {
     public static final boolean USE_PANELS = true;
     protected Poses.Alliance alliance;
     //private Supplier<Path> autonomousPath;
-
     private Poses poses;
     private RobotBaseAutonomous robotBase;
     private Shooter shooter;
     private Intake intake;
+    private Limelight limelight;
     private FlowerCollection flowerCollection;
-    private Path pathToPark;
+    private LazySupplier<Path> pathToPark;
     private Path pathToFlower;
-    private Path pathToShoot;
+    private Path pathToLowerShoot;
+    private Path pathToUpperShoot;
     boolean running = false;
 
     private static final double FLYWHEEL_TARGET_RPM = 3750;
@@ -47,6 +50,7 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
     private boolean pathToParkStarted = false;
     private boolean collectDown = false;
     private boolean started = false;
+    private boolean startingSideTipped = false;
 
     protected FlowerCollectionAutonomous() {
         // Required for reflection
@@ -70,18 +74,22 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
         robotBase = RobotBaseAutonomous.getInstance(hardwareMap, telemetryMirror);
         shooter = robotBase.getShooter().withAutonomousMode(telemetryMirror);
         intake = robotBase.getIntake();
+        limelight = robotBase.getLimelight();
         flowerCollection = robotBase.getFlowerCollection();
 
         // Set interpolation using .constant() inside the path instantiation
         pathToFlower = path(
                 curve(poses.get(Poses.NamedPose.SHOOTING_LOWER_1), poses.get(Poses.NamedPose.LOWSHOOT_LOWFLWER_CTRL), poses.get(Poses.NamedPose.LOWER_FLOWER))
         ).linear(poses.get(Poses.NamedPose.SHOOTING_LOWER_1), poses.get(Poses.NamedPose.LOWER_FLOWER));
-        pathToShoot = path(
+        pathToLowerShoot = path(
                 line(poses.get(Poses.NamedPose.LOWER_FLOWER), poses.get(Poses.NamedPose.SHOOTING_LOWER_1))
         ).linear(poses.get(Poses.NamedPose.LOWER_FLOWER), poses.get(Poses.NamedPose.SHOOTING_LOWER_1));
-        pathToPark = path(
-                curve(poses.get(Poses.NamedPose.SHOOTING_LOWER_1), poses.get(Poses.NamedPose.LOWER_CONTROL_POINT), poses.get(Poses.NamedPose.PARK_LOWER))
-        ).linear(poses.get(Poses.NamedPose.SHOOTING_LOWER_1), poses.get(Poses.NamedPose.PARK_LOWER));
+        pathToUpperShoot = path(
+                curve(poses.get((Poses.NamedPose.LOWER_FLOWER)), poses.get(Poses.NamedPose.LOWFLWRTOUPRSHOOTCTRL), poses.get(Poses.NamedPose.SHOOTING_UPPER_1))
+        ).linear(poses.get((Poses.NamedPose.LOWER_FLOWER)), poses.get(Poses.NamedPose.SHOOTING_UPPER_1));
+        pathToPark = new LazySupplier<>(() -> path(
+                curve(follower.pose(), poses.get(Poses.NamedPose.LOWER_CONTROL_POINT), poses.get(Poses.NamedPose.PARK_LOWER))
+        ).linear(poses.get(Poses.NamedPose.SHOOTING_LOWER_1), poses.get(Poses.NamedPose.PARK_LOWER)));
 
         super.init();
     }
@@ -142,6 +150,7 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
                 if (stateTimer.seconds() >= INTAKE_RUN_SECONDS) {
                     intake.stop(telemetryMirror);
                     shooter.reset(telemetryMirror);
+                    startingSideTipped = !limelight.isLookingAtUntiltedGoal().orElse(true);
                     state = FlowerCollectionAutonomous.State.FLOWER;
                     flywheelStarted = false;
                     passageOpened = false;
@@ -176,7 +185,12 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
             case SHOOTING2:
                 // Follow path to shooter.
                 if (!started) {
-                    follower.follow(pathToShoot);
+                    if (startingSideTipped) {
+                        follower.follow(pathToUpperShoot);
+                    } else {
+                        follower.follow(pathToLowerShoot);
+                    }
+
                     started = true;
                     stateTimer.reset();
                 }
@@ -229,7 +243,7 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
 
             case PARKING:
                 if (!pathToParkStarted) {
-                    follower.follow(pathToPark);
+                    follower.follow(pathToPark.get());
                     pathToParkStarted = true;
                 } else if (!follower.isBusy()) {
                     follower.hold(follower.pose());
@@ -253,5 +267,23 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
         telemetryMirror.addData("heading", follower.pose().heading());
 
         super.loop();
+    }
+
+    public class LazySupplier<T> {
+        private Supplier<T> supplier;
+        private T value;
+        private boolean initialized = false;
+
+        public LazySupplier(Supplier<T> supplier) {
+            this.supplier = supplier;
+        }
+
+        public T get() {
+            if (!initialized) {
+                value = supplier.get();
+                initialized = true;
+            }
+            return value;
+        }
     }
 }

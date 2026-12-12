@@ -1,12 +1,17 @@
 package org.firstinspires.ftc.teamcode.robot;
 
 import com.qualcomm.hardware.limelightvision.LLResult;
+import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.teamcode.utils.DButton;
 import org.firstinspires.ftc.teamcode.utils.TelemetryMirror;
+
+import java.util.List;
+import java.util.Optional;
 
 public class Limelight {
     public static final String SUBSYSTEM_NAME = "Limelight";
@@ -70,6 +75,26 @@ public class Limelight {
         telemetryMirror.addData(SUBSYSTEM_NAME, "initialized");
     }
 
+    public int numApriltagsSpotted() {
+        LLResult result = limelight.getLatestResult();
+        if (result == null || !result.isValid()) {
+            return -1;
+        }
+
+        List<LLResultTypes.FiducialResult> tags = result.getFiducialResults();
+        return (tags != null) ? tags.size() : -1;
+    }
+
+    public Optional<Boolean> isLookingAtUntiltedGoal() {
+        int aprilTagsSeen = numApriltagsSpotted();
+        if (aprilTagsSeen == -1) {
+            RobotLog.ww("limelight", "Limelight failed to find AprilTags.");
+            return Optional.empty();
+        }
+
+        return Optional.of(aprilTagsSeen >= 4);
+    }
+
     private void calculateTargetingVectors(TelemetryMirror telemetryMirror) {
         trackingGamepad.left_stick_x = 0.0f;
         trackingGamepad.left_stick_y = 0.0f;
@@ -84,10 +109,8 @@ public class Limelight {
     }
 
     private void aimAt(double tx, TelemetryMirror telemetryMirror) {
-        telemetryMirror.addData(SUBSYSTEM_NAME + " Tracking", "Target Found! TX: " + tx);
 
         if (Math.abs(tx) < TARGET_TOLERANCE_DEG) {
-            telemetryMirror.addData(SUBSYSTEM_NAME + " Lock Status", "Target Centered");
             trackingGamepad.right_stick_x = 0.0f;
             return;
         }
