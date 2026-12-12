@@ -89,6 +89,7 @@ public abstract class BottomUpAutonomous extends PanelsOpMode {
         // Drive is Follower-owned in auto; zero it directly.
         RobotBaseAutonomous.reset();
         stopDriveMotors();
+        OpModeStorage.teleOpStartPose = follower.pose();
     }
 
     @Override
@@ -141,8 +142,7 @@ public abstract class BottomUpAutonomous extends PanelsOpMode {
                 break;
 
             case FINISHED:
-                shooter.stopFlywheel(telemetryMirror);
-                intake.stop(telemetryMirror);
+                stop();
                 break;
         }
 

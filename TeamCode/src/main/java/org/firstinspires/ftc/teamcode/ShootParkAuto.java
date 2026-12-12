@@ -124,8 +124,7 @@ public class ShootParkAuto extends PanelsOpMode {
                 break;
 
             case FINISHED:
-                shooter.stopFlywheel(telemetryMirror);
-                intake.stop(telemetryMirror);
+                stop();
                 break;
         }
 
@@ -147,5 +146,6 @@ public class ShootParkAuto extends PanelsOpMode {
         // Drive is Follower-owned in auto; zero it directly.
         stopDriveMotors();
         RobotBaseAutonomous.reset();
+        OpModeStorage.teleOpStartPose = follower.pose();
     }
 }

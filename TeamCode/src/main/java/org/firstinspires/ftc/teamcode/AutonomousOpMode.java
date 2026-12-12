@@ -15,7 +15,6 @@ public abstract class AutonomousOpMode extends PanelsOpMode {
 
     public static final String AUTONOMOUS_OP_MODE = "AutonomousOpMode";
     public static final String ALLIANCE = "Alliance";
-    public static final double FLYWHEEL_TARGET_RPM = 3355; // last season's tuned setpoint
     private boolean reset = true;
 
     protected AutonomousOpMode() {
@@ -110,7 +109,7 @@ public abstract class AutonomousOpMode extends PanelsOpMode {
 
     public void autonomousPathUpdate(TelemetryMirror telemetryMirror) {
         if (pathState == PathState.SCORE_PRELOADED) {
-            robotBase.getShooter().startFlywheel(telemetryMirror, FLYWHEEL_TARGET_RPM);
+            robotBase.getShooter().startFlywheel(telemetryMirror);
             telemetryMirror.addData("Fired", shotCount);
 
             telemetryMirror.addData("Last Time Fired", lastFiringTimeMs);
