@@ -75,7 +75,9 @@ public class PedroPathingMecanumDrive implements IMecanumDrive {
         holdButton.update(driveGamepad.left_trigger != 0);
 
         if (holdButton.isHeld()) {
-            this.hold();
+            if (holdButton.pressed()) {            // capture the target once per press
+                follower.hold(follower.pose());
+            }
         } else {
             // FIX: Standard manual driving input vector for TeleOp
             follower.manual(forwardSpeed, strafeSpeed, turnSpeed);

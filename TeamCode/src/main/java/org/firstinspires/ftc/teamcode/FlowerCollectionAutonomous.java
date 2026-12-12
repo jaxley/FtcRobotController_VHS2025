@@ -201,7 +201,7 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
                 }
 
                 // Shoot
-                if (follower.atParametricEnd()) {
+                if (!follower.isBusy()) {
 
                     // Same flow as the SHOOTING state: fire once (passageOpened guards
                     // re-fire), keep feeding until the window elapses, then park.
