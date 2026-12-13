@@ -4,6 +4,7 @@ import static com.pedropathing.api.Paths.curve;
 import static com.pedropathing.api.Paths.line;
 import static com.pedropathing.api.Paths.path;
 
+import com.pedropathing.api.Paths;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -35,12 +36,15 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
     private FlowerCollection flowerCollection;
     private LazySupplier<Path> pathToPark;
     private Path pathToFlower;
+    private Path flowerShake;
     private Path pathToLowerShoot;
     private Path pathToUpperShoot;
     boolean running = false;
 
     private static final double FLYWHEEL_TARGET_RPM = 3750;
     private static final double INTAKE_RUN_SECONDS = 3.0; // Not Calibrated
+    private static final double SHOOT_ARRIVAL_INCHES = 3.0;
+    private static final double PATH_TIMEOUT_SECONDS = 10.0;
     private boolean intakeStarted;
     private boolean doneShooting;
 
@@ -113,6 +117,10 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
         pathToFlower = path(
                 curve(poses.get(Poses.NamedPose.SHOOTING_LOWER_1), poses.get(Poses.NamedPose.LOWSHOOT_LOWFLWER_CTRL), poses.get(Poses.NamedPose.LOWER_FLOWER))
         ).linear(poses.get(Poses.NamedPose.SHOOTING_LOWER_1), poses.get(Poses.NamedPose.LOWER_FLOWER));
+        flowerShake = path(
+                line(poses.get(Poses.NamedPose.LOWER_FLOWER), poses.get(Poses.NamedPose.LOWER_FLOWER_REV)),
+                line(poses.get(Poses.NamedPose.LOWER_FLOWER_REV), poses.get(Poses.NamedPose.LOWER_FLOWER))
+        ).constant(poses.get(Poses.NamedPose.LOWER_FLOWER));
         pathToLowerShoot = path(
                 line(poses.get(Poses.NamedPose.LOWER_FLOWER), poses.get(Poses.NamedPose.SHOOTING_LOWER_1))
         ).linear(poses.get(Poses.NamedPose.LOWER_FLOWER), poses.get(Poses.NamedPose.SHOOTING_LOWER_1));
@@ -209,6 +217,7 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
                 // Follow path to flower.
                 if (!started) {
                     follower.follow(pathToFlower);
+                    stateTimer.reset();
                     started = true;
                 }
 
@@ -216,20 +225,27 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
                 if (flowerCollection.state() != CollecterState.DOWN && follower.parametricCompletion() >= 0.25) {
                     flowerCollection.down();
                 }
+
+                // Wait for the path to finish (or stall) before timing the intake
+                // window, so SHOOTING2 always starts from a settled pose at the flower.
+                if (!follower.atParametricEnd() && stateTimer.seconds() < PATH_TIMEOUT_SECONDS) {
+                    break;
+                }
+                // Hold where we are instead of pressing into the flower while collecting.
+                follower.hold(follower.pose());
+
                 // Intake
                 if (!intakeStarted) {
                     intake.loadBallToShooter(telemetryMirror);
                     stateTimer.reset();
                     intakeStarted = true;
-                } else {
-                    if (stateTimer.seconds() >= INTAKE_RUN_SECONDS * 2) {
-                        if (startingSideUntipped.isPresent()) {
-                            state = State.SHOOTING2;
-                        } else {
-                            state = State.SHOOTING2; // TODO: switch back to parking after 1st match and debug the limelight.numAprilTagsSpotted() function
-                        }
-                        started = false;
+                } else if (stateTimer.seconds() >= INTAKE_RUN_SECONDS * 2) {
+                    if (startingSideUntipped.isPresent()) {
+                        state = State.SHOOTING2;
+                    } else {
+                        state = State.SHOOTING2; // TODO: switch back to parking after 1st match and debug the limelight.numAprilTagsSpotted() function
                     }
+                    started = false;
                 }
                 // Go to Shooting2
                 break;
@@ -252,8 +268,15 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
                     flowerCollection.up();
                 }
 
-                // Shoot
-                if (!follower.isBusy()) {
+                // Shoot only once the robot has actually reached the shooting pose.
+                // !isBusy() is not arrival: Pedro clears it on the path timeout or while
+                // sitting still on the path start (the flower), which fired the shooter
+                // from the flower. atParametricEnd() plus a proximity check is arrival.
+                Pose shootTarget = poses.get(Poses.NamedPose.SHOOTING_LOWER_1);
+                boolean atShootPose = Math.hypot(
+                        follower.pose().x() - shootTarget.x(),
+                        follower.pose().y() - shootTarget.y()) < SHOOT_ARRIVAL_INCHES;
+                if (follower.atParametricEnd() && atShootPose) {
 
                     // Same flow as the SHOOTING state: fire once (passageOpened guards
                     // re-fire), keep feeding until the window elapses, then park.
@@ -289,6 +312,12 @@ public class FlowerCollectionAutonomous extends PanelsOpMode {
                         shooter.reset(telemetryMirror);
                         state = State.PARKING;
                     }
+                } else if (stateTimer.seconds() >= PATH_TIMEOUT_SECONDS) {
+                    // Path stalled or never reached the shooting pose: park instead of
+                    // firing from wherever the robot gave up.
+                    intake.stop(telemetryMirror);
+                    shooter.reset(telemetryMirror);
+                    state = State.PARKING;
                 }
                 // Go to Parking
                 break;

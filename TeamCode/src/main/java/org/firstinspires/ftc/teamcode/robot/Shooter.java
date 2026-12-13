@@ -52,9 +52,9 @@ public class Shooter {
     // parks it closed (fireDownPos). Alpha values verified on the robot 2026-11-14 via
     // the servo-bench test. Beta uses last year's positions - NOT yet bench-verified with
     // the current servo direction wiring; check "will not hold fire" on first run.
-    public static double ALPHA_FIRE_POS = 0.38; // Value currently too small
+    public static double ALPHA_FIRE_POS = 0.15; // Value currently too small
     public static double ALPHA_REST_POS = 0.45;
-    public static double ALPHA_MID_POS = 0.4; // Value currently too small
+    public static double ALPHA_MID_POS = 0.3; // Value currently too small
     private static final double BETA_FIRE_POS = 0.35;
     private static final double BETA_REST_POS = 0.15;
     private static final double BETA_MID_POS = 0.2;
@@ -163,7 +163,7 @@ public class Shooter {
         static double P = 6;
         static double I = 0;
         static double D = 0;
-        static double F = 14.48;
+        static double F = 14.4;
     }
 
     private void logMotorAttributes(DcMotorEx flywheel, TelemetryMirror telemetryMirror)
@@ -252,9 +252,9 @@ public class Shooter {
                 fireTimer.reset();
             } else if (fireServoOpen && fireTimer.milliseconds() >= firePeriodMs) {
                 reset(telemetryMirror);
-            } else if (!fireButton.isHeld()) {
+            } /* else if (!fireButton.isHeld()) {
                 spinFlywheel();
-            }
+            } */
         }
 
         // While the passage is open, oscillate the fire servo between open and mid.
@@ -338,10 +338,9 @@ public class Shooter {
     }
 
     public void spinFlywheel() {
-        this.targetVelocity = flywheelTargetRpm / 2 * SHOOTER_FLYWHEEL_DIRECTION;
 
         if (use_encoder) {
-            flywheel.setVelocity(targetVelocity);
+            flywheel.setVelocity(flywheelTargetRpm / 2 * SHOOTER_FLYWHEEL_DIRECTION);
         }
     }
 

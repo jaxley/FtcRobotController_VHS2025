@@ -19,7 +19,7 @@ public class RobotBase {
     }
 
     /** Configuration file each robot runs (unique per robot, so it identifies the bot). */
-    private static final String CONFIG_ALPHABOT = "2026 new";
+    private static final String CONFIG_ALPHABOT = "2026";
     private static final String CONFIG_BETABOT = "2026-plan-a";
 
     private static RobotId CACHED_ID;
